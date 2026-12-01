@@ -37,6 +37,7 @@ shoot 00-first-run 5
 scroll_down; shoot 00-first-run-2 2
 
 # 2. a meal reminder, as it appears in the notification shade
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 launch --es demo 1 --es tab today --es remind d
 sleep 10
 adb shell cmd statusbar expand-notifications || true

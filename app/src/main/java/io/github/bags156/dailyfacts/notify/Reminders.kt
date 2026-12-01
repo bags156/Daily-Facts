@@ -100,8 +100,14 @@ object Reminders {
     private fun show(c: Context, s: MealSlot, force: Boolean) {
         val data = Repository.data.value
         val today = data.day(LocalDate.now().toString())
-        if (!force && today.food.any { it.meal == s.meal }) return
-        if (!canNotify(c)) return
+        if (!force && today.food.any { it.meal == s.meal }) {
+            android.util.Log.i("DailyFacts", "reminder ${s.meal}: already logged, skipped")
+            return
+        }
+        if (!canNotify(c)) {
+            android.util.Log.i("DailyFacts", "reminder ${s.meal}: notifications not allowed")
+            return
+        }
         ensureChannel(c)
         val p = data.profile ?: Profile()
         val pl = plan(p, trend(data.weights).lastOrNull()?.avg ?: p.wt)
@@ -129,6 +135,8 @@ object Reminders {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         runCatching { NotificationManagerCompat.from(c).notify(s.requestCode, n) }
+            .onSuccess { android.util.Log.i("DailyFacts", "reminder ${s.meal}: shown") }
+            .onFailure { android.util.Log.e("DailyFacts", "reminder ${s.meal}: couldn't show", it) }
     }
 
     private fun ensureChannel(c: Context) {
