@@ -259,7 +259,16 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
     val recents = remember(data.days) { recentFoods(data.days) }
     val busy = log.busy
 
-    fun lookUp() = FoodLog.lookUp(context, text)
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    fun lookUp() {
+        keyboard?.hide()
+        if (text.isBlank()) {
+            FoodLog.error("Type what you ate first, like \"2 eggs and toast\".")
+            return
+        }
+        FoodLog.lookUp(context, text)
+    }
 
     fun handleCode(raw: String) = FoodLog.barcode(raw)
 

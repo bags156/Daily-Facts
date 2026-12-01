@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -166,6 +168,16 @@ fun Field(
     imeAction: ImeAction = ImeAction.Done,
     onDone: (() -> Unit)? = null,
 ) {
+    // The keyboard's action key (Done, Search, Go or Send, per imeAction) runs onDone and closes the keyboard.
+    val keyboard = LocalSoftwareKeyboardController.current
+    val action: (KeyboardActionScope.() -> Unit)? = if (onDone == null) {
+        null
+    } else {
+        {
+            keyboard?.hide()
+            onDone()
+        }
+    }
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
@@ -189,7 +201,7 @@ fun Field(
             },
             imeAction = imeAction,
         ),
-        keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+        keyboardActions = KeyboardActions(onDone = action, onSearch = action, onGo = action, onSend = action),
     )
 }
 

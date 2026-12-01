@@ -77,6 +77,21 @@ fun HealthScreen(data: AppData) {
     var view by rememberSaveable { mutableIntStateOf(1) }
     val ready = aiState is AiState.Ready
 
+    fun askNow() {
+        if (question.isBlank() || asking) return
+        asking = true
+        val q = question
+        scope.launch {
+            val r = AppScope.within(120_000) { AiTasks.ask(context, data, q) }
+            answer = when {
+                r == null -> "The on-device model didn't answer within two minutes. Check Settings → On-device AI."
+                r.isFailure -> "The on-device model couldn't answer (${r.exceptionOrNull()?.message})."
+                else -> r.getOrNull().orEmpty()
+            }
+            asking = false
+        }
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 120.dp)) {
         item {
             ScreenTitle("Health")
@@ -112,20 +127,8 @@ fun HealthScreen(data: AppData) {
                     Fine("Written on this phone by ${engine.label} from the findings below. Nothing is sent anywhere.", Modifier.padding(top = 8.dp))
                     Text("Ask about your nutrition", fontWeight = FontWeight.Black, fontSize = 15.sp, modifier = Modifier.padding(top = 18.dp))
                     SpacedRow(Modifier.padding(top = 6.dp)) {
-                        Field(question, { question = it.take(240) }, "Can I fit pizza in tonight?", Modifier.weight(1f), imeAction = ImeAction.Send, onDone = {})
-                        InkButton(if (asking) "…" else "Ask", enabled = question.isNotBlank() && !asking, onClick = {
-                            asking = true
-                            val q = question
-                            scope.launch {
-                                val r = AppScope.within(120_000) { AiTasks.ask(context, data, q) }
-                                answer = when {
-                                    r == null -> "The on-device model didn't answer within two minutes. Check Settings → On-device AI."
-                                    r.isFailure -> "The on-device model couldn't answer (${r.exceptionOrNull()?.message})."
-                                    else -> r.getOrNull().orEmpty()
-                                }
-                                asking = false
-                            }
-                        })
+                        Field(question, { question = it.take(240) }, "Can I fit pizza in tonight?", Modifier.weight(1f), imeAction = ImeAction.Send, onDone = { askNow() })
+                        InkButton(if (asking) "…" else "Ask", enabled = question.isNotBlank() && !asking, onClick = { askNow() })
                     }
                     if (answer.isNotBlank()) Text(answer, fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 10.dp))
                 } else {
