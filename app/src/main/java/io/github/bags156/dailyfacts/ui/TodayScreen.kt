@@ -41,10 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
@@ -205,22 +203,23 @@ private fun DayLabel(p: Profile, pl: Plan, day: Day, date: LocalDate, weight: Do
 }
 
 @Composable
-private fun mealShades(): List<Color> {
-    val c = LocalInk.current
-    return listOf(c.cal, c.cal.copy(alpha = 0.72f).compositeOver(c.bg), c.cal.copy(alpha = 0.5f).compositeOver(c.bg), c.cal.copy(alpha = 0.3f).compositeOver(c.bg))
-}
-
-@Composable
 private fun CalorieBar(day: Day, avail: Int) {
     val c = LocalInk.current
-    val shades = mealShades()
+    val shades = c.meals
     val perMeal = MEALS.map { m -> day.food.filter { it.meal == m }.sumOf { it.kcal } }
     val total = max(avail, day.eaten).coerceAtLeast(1)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp).height(18.dp).background(c.soft)) {
         val full = maxWidth
         Row(Modifier.fillMaxSize()) {
+            var first = true
             perMeal.forEachIndexed { i, k ->
-                if (k > 0) Box(Modifier.fillMaxHeight().width(full * (k.toFloat() / total)).background(shades[i]))
+                if (k > 0) {
+                    // A 2 dp gap in the page color between meals, so neighbors never blur together.
+                    val w = full * (k.toFloat() / total)
+                    if (!first) Box(Modifier.fillMaxHeight().width(2.dp).background(c.bg))
+                    Box(Modifier.fillMaxHeight().width((w - if (first) 0.dp else 2.dp).coerceAtLeast(1.dp)).background(shades[i]))
+                    first = false
+                }
             }
         }
         if (day.eaten > avail && avail > 0) {

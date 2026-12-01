@@ -18,6 +18,8 @@ data class Ink(
     val edge: Color,
     val cal: Color,
     val h2o: Color,
+    /** Breakfast, lunch, dinner, snacks: sunrise yellow, midday aqua, sunset orange, night violet. Checked for color-blind separation on each surface. */
+    val meals: List<Color>,
 )
 
 val LightInk = Ink(
@@ -28,6 +30,7 @@ val LightInk = Ink(
     edge = Color(0xFFD9D6CF),
     cal = Color(0xFFD9381E),
     h2o = Color(0xFF1769C9),
+    meals = listOf(Color(0xFFF2A600), Color(0xFF00B894), Color(0xFFF47230), Color(0xFF6A4CE2)),
 )
 
 val DarkInk = Ink(
@@ -38,6 +41,7 @@ val DarkInk = Ink(
     edge = Color(0xFF34373C),
     cal = Color(0xFFFF6B4F),
     h2o = Color(0xFF5AA8FF),
+    meals = listOf(Color(0xFFD28E05), Color(0xFF00A888), Color(0xFFE76624), Color(0xFF9887EF)),
 )
 
 val LocalInk = staticCompositionLocalOf { LightInk }
