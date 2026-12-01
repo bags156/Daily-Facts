@@ -36,7 +36,14 @@ launch
 shoot 00-first-run 5
 scroll_down; shoot 00-first-run-2 2
 
-# 2. sample data, each tab
+# 2. a meal reminder, as it appears in the notification shade
+launch --es demo 1 --es tab today --es remind d
+sleep 10
+adb shell cmd statusbar expand-notifications || true
+shoot 06-reminder 3
+adb shell cmd statusbar collapse || true
+
+# 3. sample data, each tab
 for mode in light dark; do
   if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   sleep 2

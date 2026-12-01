@@ -40,6 +40,16 @@ object Nav {
     var day by mutableStateOf(LocalDate.now())
     private var lastToday = LocalDate.now()
 
+    /** Set when a meal reminder is tapped; the Log food card picks that meal and clears it. */
+    var mealRequest by mutableStateOf<String?>(null)
+
+    fun openMeal(meal: String) {
+        tab = Tab.Today
+        day = LocalDate.now()
+        lastToday = day
+        mealRequest = meal
+    }
+
     /** After midnight, a screen that was on "today" moves to the new today. */
     fun rollToday() {
         val t = LocalDate.now()

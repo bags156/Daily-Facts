@@ -254,6 +254,13 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
     var text by rememberSaveable { mutableStateOf("") }
     var meal by rememberSaveable { mutableStateOf(LocalTime.now().let { autoMeal(it.hour, it.minute) }) }
     val log by FoodLog.ui.collectAsState()
+    val requested = Nav.mealRequest
+    LaunchedEffect(requested) {
+        if (requested != null && requested in MEALS) {
+            meal = requested
+            Nav.mealRequest = null
+        }
+    }
     var manual by rememberSaveable { mutableStateOf(false) }
     var typedCode by rememberSaveable { mutableStateOf("") }
     val recents = remember(data.days) { recentFoods(data.days) }

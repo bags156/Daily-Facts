@@ -1,5 +1,6 @@
 package io.github.bags156.dailyfacts
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import io.github.bags156.dailyfacts.data.Demo
 import io.github.bags156.dailyfacts.data.Repository
 import io.github.bags156.dailyfacts.food.DemoFoods
 import io.github.bags156.dailyfacts.food.Foods
+import io.github.bags156.dailyfacts.notify.Reminders
 import io.github.bags156.dailyfacts.ui.AppRoot
 import io.github.bags156.dailyfacts.ui.DailyTheme
 import io.github.bags156.dailyfacts.ui.LocalInk
@@ -28,6 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (BuildConfig.DEBUG) applyDebugExtras()
+        openFromReminder(intent)
         setContent {
             DailyTheme {
                 Surface(Modifier.fillMaxSize(), color = LocalInk.current.bg) {
@@ -56,6 +59,23 @@ class MainActivity : ComponentActivity() {
             }
         }
         i.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { Nav.tab = it } }
+        i.getStringExtra("remind")?.let { key ->
+            lifecycleScope.launch {
+                kotlinx.coroutines.delay(4000)
+                Reminders.fire(this@MainActivity, key, force = true)
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openFromReminder(intent)
+    }
+
+    /** A meal reminder was tapped: show today with that meal selected. */
+    private fun openFromReminder(i: Intent?) {
+        i?.getStringExtra(Reminders.EXTRA_MEAL)?.let { Nav.openMeal(it) }
     }
 
     override fun onResume() {

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +40,8 @@ import io.github.bags156.dailyfacts.data.Repository
 import io.github.bags156.dailyfacts.food.Barcodes
 import io.github.bags156.dailyfacts.health.SleepSource
 import io.github.bags156.dailyfacts.health.StepsSource
+import io.github.bags156.dailyfacts.notify.MealSlot
+import io.github.bags156.dailyfacts.notify.Reminders
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -53,6 +56,7 @@ fun SettingsScreen() {
             ScreenTitle("Settings")
             Text("On-device AI models, what they're used for, Health Connect, barcodes and your data.", color = c.mute, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
         }
+        item { ReminderSettings() }
         item { AiSettings() }
         item { BarcodeSettings() }
         item { HealthConnectSettings() }
@@ -211,6 +215,63 @@ private fun AiSettings() {
         if (diag.isNotEmpty()) {
             Label("Recent AI activity")
             diag.take(6).forEach { Fine(it, Modifier.padding(top = 2.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun ReminderSettings() {
+    val c = LocalInk.current
+    val context = LocalContext.current
+    var version by remember { mutableIntStateOf(0) }
+    var pendingSlot by remember { mutableStateOf<MealSlot?>(null) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pendingSlot?.let { if (granted) Reminders.set(context, it, true) }
+        if (!granted) Toasts.show("Notifications are off for Daily Facts. Turn them on in Android settings to get reminders.")
+        pendingSlot = null
+        version++
+    }
+    fun turnOn(slot: MealSlot) {
+        if (Reminders.canNotify(context)) {
+            Reminders.set(context, slot, true)
+            version++
+        } else {
+            pendingSlot = slot
+            askPermission.launch("android.permission.POST_NOTIFICATIONS")
+        }
+    }
+    Panel("Meal reminders") {
+        Text(
+            "A notification at meal time, only if you haven't logged that meal yet, with the calories and protein you have left. Tapping it opens Today with that meal picked.",
+            fontSize = 15.sp, lineHeight = 21.sp,
+        )
+        key(version) {
+            Reminders.SLOTS.forEach { slot ->
+                val on = Reminders.isOn(context, slot)
+                val minutes = Reminders.minutes(context, slot)
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(slot.meal, fontWeight = FontWeight.Black, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    InkButton(Reminders.timeLabel(minutes), ghost = true, modifier = Modifier.padding(end = 10.dp), onClick = {
+                        android.app.TimePickerDialog(context, { _, h, m ->
+                            Reminders.set(context, slot, on || Reminders.canNotify(context), h * 60 + m)
+                            if (!on && !Reminders.canNotify(context)) turnOn(slot)
+                            version++
+                        }, minutes / 60, minutes % 60, false).show()
+                    })
+                    InkButton(if (on) "On" else "Off", ghost = !on, onClick = {
+                        if (on) {
+                            Reminders.set(context, slot, false)
+                            version++
+                        } else {
+                            turnOn(slot)
+                        }
+                    })
+                }
+            }
+        }
+        Fine("Android may deliver a reminder a few minutes late to save battery. If OxygenOS battery optimization is strict for Daily Facts, reminders can be skipped.", Modifier.padding(top = 10.dp))
+        if (Reminders.SLOTS.any { Reminders.isOn(context, it) } && !Reminders.canNotify(context)) {
+            Text("Notifications are off for Daily Facts in Android settings, so reminders can't show.", color = c.cal, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }
