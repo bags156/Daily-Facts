@@ -73,11 +73,13 @@ internal fun RestaurantCard(m: MenuUi, busy: Boolean) {
         m.note?.let { Text(it, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
 
         if (m.needsKey && m.page == null) {
-            Fine(
-                "To find the menu from here, add a free web search key in Settings. Or open the menu in your browser and use " +
-                    "Share → Daily Facts: the app reads the dish's description and estimates it.",
-                Modifier.padding(top = 8.dp),
-            )
+            if (m.note == null) {
+                Fine(
+                    "To find the menu from here, add a free web search key in Settings. Or open the menu in your browser and use " +
+                        "Share → Daily Facts: the app reads the dish's description and estimates it.",
+                    Modifier.padding(top = 8.dp),
+                )
+            }
             SpacedRow(Modifier.padding(top = 8.dp)) {
                 InkButton("Search in browser", ghost = true, onClick = {
                     val q = RestaurantQuery(dish, place).let { listOf(it.placeName, it.city, "menu").filter { s -> s.isNotBlank() }.joinToString(" ") }
