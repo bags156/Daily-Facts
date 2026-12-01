@@ -22,6 +22,13 @@
 [S] b12: 1178=('Vitamin B-12', 'UG') (expect UG)
 [S] fol: 1190=('Folate, DFE', 'UG') (expect UG)
 [S] foods: 5432
+[S] food.csv row 0: {'fdc_id': '2705383', 'data_type': 'survey_fndds_food', 'description': 'Milk, human', 'food_category_id': '9602', 'publication_date': '2022-10-28'}
+[S] food.csv row 1: {'fdc_id': '2705384', 'data_type': 'survey_fndds_food', 'description': 'Milk, NFS', 'food_category_id': '1004', 'publication_date': '2022-10-28'}
+[S] food_nutrient.csv row 0: {'id': '34136169', 'fdc_id': '2705384', 'nutrient_id': '301', 'amount': '125', 'data_points': '', 'derivation_id': '', 'min': '', 'max': '', 'median': ''}
+[S] food_nutrient.csv row 1: {'id': '34136178', 'fdc_id': '2705384', 'nutrient_id': '319', 'amount': '57', 'data_points': '', 'derivation_id': '', 'min': '', 'max': '', 'median': ''}
+[S] food_portion.csv row 0: {'id': '290506', 'fdc_id': '2705383', 'seq_num': '1', 'amount': '', 'measure_unit_id': '9999', 'portion_description': '1 cup', 'modifier': '10205', 'gram_weight': '246.0', 'data_points': ''}
+[S] food_portion.csv row 1: {'id': '290507', 'fdc_id': '2705383', 'seq_num': '2', 'amount': '', 'measure_unit_id': '9999', 'portion_description': 'Quantity not specified', 'modifier': '90000', 'gram_weight': '0.0', 'data_points': ''}
+[S] food_nutrient rows 353,015; for kept foods 353,015; wanted nutrients 0
 [S] kept: 0
 [R] files: all_downloaded_table_record_counts.csv, food.csv, food_attribute.csv, food_attribute_type.csv, food_calorie_conversion_factor.csv, food_category.csv, food_nutrient.csv, food_nutrient_conversion_factor.csv, food_nutrient_derivation.csv, food_nutrient_source.csv, food_portion.csv, food_protein_conversion_factor.csv, food_update_log_entry.csv, measure_unit.csv, nutrient.csv, retention_factor.csv, sr_legacy_food.csv
 [R] kcal: 1008=('Energy', 'KCAL') (expect KCAL)
@@ -47,6 +54,13 @@
 [R] b12: 1178=('Vitamin B-12', 'UG') (expect UG)
 [R] fol: 1190=('Folate, DFE', 'UG') (expect UG)
 [R] foods: 7793
+[R] food.csv row 0: {'fdc_id': '167512', 'data_type': 'sr_legacy_food', 'description': 'Pillsbury Golden Layer Buttermilk Biscuits, Artificial Flavor, refrigerated dough', 'food_category_id': '18', 'publication_date': '2019-04-01'}
+[R] food.csv row 1: {'fdc_id': '167513', 'data_type': 'sr_legacy_food', 'description': 'Pillsbury, Cinnamon Rolls with Icing, refrigerated dough', 'food_category_id': '18', 'publication_date': '2019-04-01'}
+[R] food_nutrient.csv row 0: {'id': '1283674', 'fdc_id': '167512', 'nutrient_id': '1003', 'amount': '5.88', 'data_points': '1', 'derivation_id': '46', 'min': '', 'max': '', 'median': ''}
+[R] food_nutrient.csv row 1: {'id': '1283675', 'fdc_id': '167512', 'nutrient_id': '1007', 'amount': '3.5', 'data_points': '1', 'derivation_id': '46', 'min': '', 'max': '', 'median': ''}
+[R] food_portion.csv row 0: {'id': '81549', 'fdc_id': '167512', 'seq_num': '1', 'amount': '1', 'measure_unit_id': '9999', 'portion_description': '', 'modifier': 'serving', 'gram_weight': '34', 'data_points': ''}
+[R] food_portion.csv row 1: {'id': '81550', 'fdc_id': '167513', 'seq_num': '1', 'amount': '1', 'measure_unit_id': '9999', 'portion_description': '', 'modifier': 'serving 1 roll with icing', 'gram_weight': '44', 'data_points': '1'}
+[R] food_nutrient rows 644,125; for kept foods 644,125; wanted nutrients 155,653
 [R] kept: 7793
 total foods: 7793; raw 1,506,601 bytes; gzipped 392,519 bytes
 
