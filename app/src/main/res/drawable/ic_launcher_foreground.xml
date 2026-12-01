@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tiny Nutrition Facts panel: outline, title block, heavy rule, tomato calorie bar, thin rules. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF111111"
+        android:fillType="evenOdd"
+        android:pathData="M36,30h36v48h-36z M38.5,32.5v43h31v-43z" />
+    <path android:fillColor="#FF111111" android:pathData="M41,35h20v5h-20z" />
+    <path android:fillColor="#FF111111" android:pathData="M41,43h26v3.5h-26z" />
+    <path android:fillColor="#FFD9381E" android:pathData="M41,50h17v6h-17z" />
+    <path android:fillColor="#FF111111" android:pathData="M41,60h26v1.2h-26z M41,65h26v1.2h-26z M41,70h26v1.2h-26z" />
+</vector>
