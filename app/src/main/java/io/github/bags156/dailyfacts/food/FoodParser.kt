@@ -50,6 +50,9 @@ object FoodParser {
 
     private val WEIGHTS = mapOf("g" to 1.0, "kg" to 1000.0, "oz" to 28.35, "lb" to 453.6, "ml" to 1.0, "l" to 1000.0, "fl oz" to 29.6)
 
+    /** Drinks that come in a can, so a plain count means cans. */
+    private val CANNED = Regex("""\b(lacroix|la croix|bubly|spindrift|waterloo|polar seltzer)\b""", RegexOption.IGNORE_CASE)
+
     /** Dishes whose names contain "and"; never split there. */
     private val COMPOUNDS = listOf(
         "mac and cheese", "macaroni and cheese", "peanut butter and jelly", "rice and beans", "beans and rice", "fish and chips",
@@ -117,6 +120,8 @@ object FoodParser {
         }
         val query = s.replace(Regex("""\s+"""), " ").trim().trim(',', '.')
         if (query.isBlank()) return null
+        // "a lime LaCroix" is a 12 oz can.
+        if (unit == null && CANNED.containsMatchIn(query)) unit = "can"
         val grams = unit?.let { u -> WEIGHTS[u]?.let { w -> (amount ?: 1.0) * w } }
         return ParsedItem(piece.trim(), query, amount, unit, grams)
     }

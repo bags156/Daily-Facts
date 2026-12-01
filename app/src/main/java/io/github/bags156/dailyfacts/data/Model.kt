@@ -93,6 +93,8 @@ data class Food(
     val fdcId: Int? = null,
     /** Nutrients for this portion, keyed as in [NUTRIENTS]. Empty for foods typed in by calories. */
     val nutrients: Map<String, Double> = emptyMap(),
+    /** Fluid ounces this drink adds toward the water goal (plain, sparkling and flavored waters); 0 for everything else. */
+    val waterOz: Double = 0.0,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("i", id).put("n", name).put("k", kcal).put("p", protein).put("m", meal).put("e", if (est) 1 else 0)
@@ -100,6 +102,7 @@ data class Food(
             grams?.let { put("g", Math.round(it * 10) / 10.0) }
             portion?.let { put("pt", it) }
             fdcId?.let { put("src", it) }
+            if (waterOz > 0) put("wz", Math.round(waterOz * 10) / 10.0)
             if (nutrients.isNotEmpty()) {
                 put("nu", JSONObject().apply { nutrients.forEach { (k, v) -> put(k, Math.round(v * 1000) / 1000.0) } })
             }
@@ -125,8 +128,30 @@ data class Food(
                 portion = o.optString("pt").takeIf { it.isNotBlank() }?.take(80),
                 fdcId = o.optInt("src", 0).takeIf { it > 0 },
                 nutrients = nutrients,
+                waterOz = o.optDouble("wz", 0.0).takeIf { !it.isNaN() }?.coerceIn(0.0, 200.0) ?: 0.0,
             )
         }
+    }
+}
+
+/** Which logged drinks count toward the water goal. */
+object Hydration {
+    private val WATERS = Regex("""\b(water|seltzer|club soda|lacroix|la croix|bubly|spindrift|waterloo|topo chico|perrier|pellegrino|gerolsteiner|polar)\b""", RegexOption.IGNORE_CASE)
+    private val NOT_WATER = Regex(
+        """\b(coffee|tea|juice|broth|soup|stock|milk|tonic|coconut|hard seltzer|alcohol|beer|wine|vodka|rum|whiskey|cocktail|prepared with|diluted|made with|reconstituted|soda pop|cola|energy|vitamin water|enhanced, regular|corn syrup|sweetened with sugar)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Fluid ounces toward the water goal for a drink of [grams] with [kcal] calories: plain, sparkling, mineral and
+     * flavored waters with next to no calories. Coffee, tea, soda, juice and milk don't count.
+     */
+    fun waterOz(name: String, grams: Double?, kcal: Double, portion: String? = null): Double {
+        if (grams == null || grams <= 0 || !WATERS.containsMatchIn(name) || NOT_WATER.containsMatchIn(name)) return 0.0
+        if (kcal / grams * 100.0 > 6.0) return 0.0
+        // "16 oz" of a drink means fluid ounces.
+        Regex("""^(\d+(?:\.\d+)?)\s*(?:fl\s*)?oz\b""").find(portion?.lowercase().orEmpty())?.let { return it.groupValues[1].toDouble() }
+        return Math.round(grams / 29.57 * 10) / 10.0
     }
 }
 
@@ -156,6 +181,12 @@ data class Day(
     val eaten: Int get() = food.sumOf { it.kcal }
     val protein: Int get() = food.sumOf { it.protein }
     val burned: Int get() = workouts.sumOf { it.kcal }
+
+    /** Ounces of water from drinks logged as food (a LaCroix, a bottle of water). */
+    val drinkWater: Int get() = food.sumOf { it.waterOz }.roundToInt()
+
+    /** Water toward the goal: cups tapped plus waters logged as food. */
+    val waterTotal: Int get() = water + drinkWater
     val isEmpty: Boolean get() = food.isEmpty() && workouts.isEmpty() && water == 0 && steps == 0 && sleepMin == 0
 
     fun toJson(): JSONObject = JSONObject()

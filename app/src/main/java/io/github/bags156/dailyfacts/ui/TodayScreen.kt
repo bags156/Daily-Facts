@@ -185,7 +185,7 @@ private fun DayLabel(p: Profile, pl: Plan, day: Day, date: LocalDate, weight: Do
         LabelRow(boldThen("", "Iron ${amt("fe")}"), pc("fe"))
         LabelRow(boldThen("", "Potassium ${amt("k")}"), pc("k"))
         Rule(5.dp)
-        LabelRow(boldThen("Water", "  ${fmt(day.water)} of ${p.water} oz"), pct(day.water, p.water), rightBold = true, topRule = false)
+        LabelRow(boldThen("Water", "  ${fmt(day.waterTotal)} of ${p.water} oz"), pct(day.waterTotal, p.water), rightBold = true, topRule = false)
         LabelRow(boldThen("Steps", "  ${fmt(day.steps)} of ${fmt(p.steps)}"), pct(day.steps, p.steps), rightBold = true)
         Rule(5.dp)
         val coverage = if (day.food.isNotEmpty() && totals.coverage < 0.99) {
@@ -411,7 +411,10 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
                     ItemRow(
                         name = buildAnnotatedString {
                             append(f.name)
-                            val sub = listOfNotNull(f.portion, if (f.est) "estimate" else null, if (f.nutrients.isEmpty()) "calories only" else null)
+                            val sub = listOfNotNull(
+                                f.portion, if (f.est) "estimate" else null, if (f.nutrients.isEmpty()) "calories only" else null,
+                                if (f.waterOz > 0) "${fmt(f.waterOz)} oz toward water" else null,
+                            )
                             if (sub.isNotEmpty()) withStyle(SpanStyle(color = c.mute, fontSize = 13.sp)) { append("\n" + sub.joinToString(" · ")) }
                         },
                         value = fmt(f.kcal),
@@ -598,14 +601,16 @@ private fun WaterPanel(date: String, day: Day, p: Profile) {
     val c = LocalInk.current
     val cup = p.cup.coerceAtLeast(1)
     val goalCups = max(1, ceil(p.water / cup.toDouble()).toInt())
-    val full = day.water / cup
+    val full = day.waterTotal / cup
     val shown = max(goalCups, full)
+    // Tapping cups sets the total; waters logged as food already fill some of them.
+    fun setTotal(oz: Int) = Repository.setWater(date, max(0, oz - day.drinkWater))
     Panel("Water") {
         (0 until shown).chunked(8).forEach { row ->
             Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { i ->
                     Cup(filled = i < full, extra = i >= goalCups, label = if (i < full) "Empty cup ${i + 1}" else "Fill cup ${i + 1}") {
-                        Repository.setWater(date, if (i == full - 1) i * cup else (i + 1) * cup)
+                        setTotal(if (i == full - 1) i * cup else (i + 1) * cup)
                     }
                 }
             }
@@ -613,7 +618,10 @@ private fun WaterPanel(date: String, day: Day, p: Profile) {
         SpacedRow(Modifier.padding(top = 4.dp)) {
             InkButton("− Cup", onClick = { Repository.setWater(date, max(0, day.water - cup)) }, ghost = true)
             InkButton("+ Cup", onClick = { Repository.setWater(date, day.water + cup) })
-            Text("${fmt(day.water)} of ${p.water} oz", color = c.mute)
+            Text("${fmt(day.waterTotal)} of ${p.water} oz", color = c.mute)
+        }
+        if (day.drinkWater > 0) {
+            Fine("Includes ${fmt(day.drinkWater)} oz from waters you logged as food.", Modifier.padding(top = 6.dp))
         }
     }
 }

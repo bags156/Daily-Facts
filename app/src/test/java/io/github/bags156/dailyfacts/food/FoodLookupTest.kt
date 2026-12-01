@@ -110,4 +110,27 @@ class FoodLookupTest {
         // A plain count is the usual size, not the miniature one.
         assertEquals(30.0, lookup("chocolate chip cookie").single().second.grams, 10.0)
     }
+
+    @Test
+    fun sparklingWatersMatchAndCountAsWater() {
+        if (db == null) return
+        fun food(text: String): io.github.bags156.dailyfacts.data.Food {
+            val item = FoodParser.parseOne(text)!!
+            val f = db!!.search(item.query, 1, item.unit).first()
+            val r = FoodParser.resolve(f, item)
+            return f.toFood(r.grams, r.label, "Lunch")
+        }
+        val lacroix = food("lime LaCroix")
+        assertEquals("Water, carbonated, flavored", lacroix.name)
+        assertEquals(0, lacroix.kcal)
+        assertEquals(12.0, lacroix.waterOz, 0.5)
+        assertEquals(24.0, food("2 lacroix").waterOz, 1.0)
+        assertTrue(food("seltzer").name.startsWith("Water, carbonated"))
+        assertEquals(16.0, food("16 oz water").waterOz, 0.01)
+        assertEquals(0.0, food("drip coffee").waterOz, 0.0)
+        assertEquals(0.0, food("diet coke").waterOz, 0.0)
+        val hard = food("hard seltzer")
+        assertEquals("Hard seltzer", hard.name)
+        assertEquals(0.0, hard.waterOz, 0.0)
+    }
 }

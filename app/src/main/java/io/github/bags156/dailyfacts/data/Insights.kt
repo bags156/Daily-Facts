@@ -160,9 +160,9 @@ fun insights(data: AppData, today: LocalDate = LocalDate.now()): List<Finding> {
     }
 
     // Water and steps
-    val waterDays = window.filter { it.water > 0 }
+    val waterDays = window.filter { it.waterTotal > 0 }
     if (waterDays.isNotEmpty()) {
-        val w = waterDays.sumOf { it.water } / waterDays.size
+        val w = waterDays.sumOf { it.waterTotal } / waterDays.size
         if (w < p.water * 0.75) {
             out += Finding("water", Level.Watch, "Drinking less than your goal", "$w oz a day against ${p.water} oz. Keep a bottle where you work.")
         }

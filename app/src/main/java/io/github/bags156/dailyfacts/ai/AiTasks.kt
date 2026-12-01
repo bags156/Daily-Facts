@@ -133,7 +133,7 @@ object AiTasks {
             (rate?.let { String.format(Locale.US, ", losing %.1f lb a week lately", it) } ?: "") + ".\n" +
             "Plan: ${f(pl.budget)} calories a day (floor ${f(pl.floor)}), protein ${pl.proteinG} g, water ${p.water} oz, steps ${f(p.steps)}.\n" +
             "Now: ${today.format(DateTimeFormatter.ofPattern("EEEE", Locale.US))} ${LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm a", Locale.US))}. " +
-            "Exercise logged today ${f(day.burned)} cal, water ${day.water} oz, steps ${f(day.steps)}" +
+            "Exercise logged today ${f(day.burned)} cal, water ${day.waterTotal} oz, steps ${f(day.steps)}" +
             (if (day.sleepMin > 0) String.format(Locale.US, ", slept %.1f h", day.sleepMin / 60.0) else "") + ".\n" +
             "Foods today: " + day.food.joinToString("; ") { "${it.meal}: ${it.name}${it.portion?.let { p2 -> " ($p2)" }.orEmpty()} ${it.kcal} cal" }.ifBlank { "none yet" } + "\n" +
             line("Today so far", if (day.food.isEmpty()) null else now) + "\n" +

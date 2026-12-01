@@ -41,6 +41,7 @@ class DbFood(
             portion = portion,
             fdcId = fdcId,
             nutrients = nu,
+            waterOz = io.github.bags156.dailyfacts.data.Hydration.waterOz(description, grams, nu["kcal"] ?: 0.0, portion),
         )
     }
 }
@@ -222,6 +223,12 @@ class FoodDb(val foods: List<DbFood>) {
             "steak" to listOf("beef", "steak"), "hotdog" to listOf("frankfurter"), "fry" to listOf("french", "fry"),
             "omelette" to listOf("omelet"), "breaded" to listOf("breaded", "coated"), "battered" to listOf("coated"),
             "crispy" to listOf("coated", "fried"), "taters" to listOf("potato"), "spuds" to listOf("potato"), "nugget" to listOf("nugget", "chicken"),
+            // Sparkling waters by brand: USDA lists them as "Water, carbonated, flavored".
+            "lacroix" to listOf("water", "carbonated", "flavored"), "croix" to listOf("water", "carbonated", "flavored"),
+            "bubly" to listOf("water", "carbonated", "flavored"), "spindrift" to listOf("water", "carbonated", "flavored"),
+            "waterloo" to listOf("water", "carbonated", "flavored"), "seltzer" to listOf("seltzer", "water", "carbonated"),
+            "sparkling" to listOf("sparkling", "carbonated"), "fizzy" to listOf("carbonated"), "perrier" to listOf("water", "carbonated"),
+            "pellegrino" to listOf("water", "carbonated"), "topo" to listOf("water", "carbonated"),
         )
 
         fun expand(ts: List<String>): List<String> = ts.flatMap { SYNONYMS[it] ?: listOf(it) }

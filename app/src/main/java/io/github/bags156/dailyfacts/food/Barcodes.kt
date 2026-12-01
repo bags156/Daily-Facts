@@ -39,6 +39,7 @@ data class Product(
             grams = grams,
             portion = portion,
             nutrients = nu,
+            waterOz = io.github.bags156.dailyfacts.data.Hydration.waterOz("$title $name", grams, nu["kcal"] ?: 0.0, portion),
         )
     }
 

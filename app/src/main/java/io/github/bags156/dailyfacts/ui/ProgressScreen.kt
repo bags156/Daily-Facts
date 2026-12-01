@@ -237,7 +237,7 @@ private fun Habits(data: AppData, p: Profile, weight: Double) {
     fun d(k: String): Day = data.day(k)
     val rows = listOf(
         Triple("Calories within budget", c.cal) { k: String -> d(k).let { if (it.food.isEmpty()) null else it.eaten <= pl.budget + it.burned } },
-        Triple("Water goal", c.h2o) { k: String -> d(k).let { if (it.water == 0) null else it.water >= p.water } },
+        Triple("Water goal", c.h2o) { k: String -> d(k).let { if (it.waterTotal == 0) null else it.waterTotal >= p.water } },
         Triple("Step goal", c.ink) { k: String -> d(k).let { if (it.steps == 0) null else it.steps >= p.steps } },
     )
     val week = (0..6).map { d(today.minusDays(it.toLong()).toString()) }.filter { it.food.isNotEmpty() }
@@ -245,7 +245,7 @@ private fun Habits(data: AppData, p: Profile, weight: Double) {
         Text(
             if (week.isEmpty()) "No food logged in the last 7 days yet."
             else "Last 7 days, ${week.size} logged: average ${fmt(week.sumOf { it.eaten } / week.size)} cal, " +
-                "${fmt(week.sumOf { it.protein } / week.size)} g protein, ${fmt(week.sumOf { it.water } / week.size)} oz water, " +
+                "${fmt(week.sumOf { it.protein } / week.size)} g protein, ${fmt(week.sumOf { it.waterTotal } / week.size)} oz water, " +
                 "${fmt(week.sumOf { it.steps } / week.size)} steps.",
             color = c.mute,
             fontSize = 15.sp,
