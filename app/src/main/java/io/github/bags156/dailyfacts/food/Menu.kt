@@ -20,6 +20,8 @@ data class MenuPage(
     val title: String,
     val items: List<MenuItem>,
     val text: String,
+    /** The site showed a bot check ("Just a moment...") instead of its page. */
+    val blocked: Boolean = false,
 ) {
     val host: String get() = runCatching { java.net.URI(url).host.removePrefix("www.") }.getOrNull() ?: url
 }

@@ -120,7 +120,40 @@ object MenuSearch {
             status("Opening ${host(target)} like a browser would…")
             render(target)?.let { r -> consider(MenuParser.fromText(r.text, r.url, MenuParser.cleanTitle(r.title).ifBlank { best?.title.orEmpty() })) }
         }
-        return best ?: MenuPage(url, host(url), emptyList(), "")
+        val b = best ?: return MenuPage(url, nameFromUrl(url), emptyList(), "", blocked = first == null)
+        return if (isBlocked(b)) b.copy(title = nameFromUrl(url), blocked = true) else b
+    }
+
+    private val BLOCK_TITLES = listOf("just a moment", "attention required", "access denied", "are you a robot", "security check", "forbidden", "request blocked", "verify you are human")
+    private val BLOCK_TEXT = listOf("verify you are human", "verifying you are human", "enable javascript and cookies", "checking your browser", "unusual traffic", "needs to review the security of your connection")
+
+    /** A bot check or block page rather than the restaurant's page. */
+    fun isBlocked(p: MenuPage): Boolean = p.items.isEmpty() &&
+        (BLOCK_TITLES.any { p.title.contains(it, true) } || (p.text.length < 2000 && BLOCK_TEXT.any { p.text.contains(it, true) }))
+
+    /**
+     * A restaurant's name from its menu link, for searching when the page itself can't be read:
+     * order.toasttab.com/online/wrights-bbq-new-location-208-ne-3rd-st -> "Wrights BBQ".
+     */
+    fun nameFromUrl(url: String): String {
+        val uri = runCatching { java.net.URI(url) }.getOrNull() ?: return url
+        val h = uri.host.orEmpty().removePrefix("www.").removePrefix("order.")
+        val segs = uri.path.orEmpty().split('/').filter { it.isNotBlank() }
+        val slug = segs.firstOrNull { it.count { c -> c == '-' } >= 1 && it !in setOf("online", "local", "order", "menu", "v3") }
+        if (slug != null && listOf("toasttab", "clover", "square", "chownow", "menufy", "slicelife", "olo").any { it in h }) {
+            val stop = setOf("new", "location", "existing", "exisiting", "store", "llc", "inc")
+            val words = slug.split('-').takeWhile { w -> w.isNotBlank() && w !in stop && w.none { it.isDigit() } }
+            if (words.isNotEmpty()) return titleCase(words.joinToString(" "))
+        }
+        return h.substringBeforeLast('.').substringAfterLast('.').ifBlank { h }
+    }
+
+    /** Tavily's page reader, for pages that turn the phone away: 1 credit per 5 pages. */
+    fun tavilyExtract(key: String, url: String): String? {
+        val body = JSONObject().put("urls", JSONArray().put(url)).put("extract_depth", "basic").put("format", "text")
+        val r = Web.postJson("https://api.tavily.com/extract", body.toString(), mapOf("Authorization" to "Bearer $key"), timeoutMs = 45_000)
+        val arr = JSONObject(r.body).optJSONArray("results") ?: return null
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.optString("raw_content") }.firstOrNull { it.isNotBlank() && it != "null" }
     }
 
     /** The dish on a page: by name among its dishes, else the words after its name in the page's text. */

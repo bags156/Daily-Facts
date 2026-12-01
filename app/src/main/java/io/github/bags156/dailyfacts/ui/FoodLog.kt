@@ -13,6 +13,7 @@ import io.github.bags156.dailyfacts.food.LookupResult
 import io.github.bags156.dailyfacts.food.MenuFind
 import io.github.bags156.dailyfacts.food.MenuItem
 import io.github.bags156.dailyfacts.food.MenuPage
+import io.github.bags156.dailyfacts.food.MenuParser
 import io.github.bags156.dailyfacts.food.MenuSearch
 import io.github.bags156.dailyfacts.food.PageRenderer
 import io.github.bags156.dailyfacts.food.Product
@@ -183,8 +184,38 @@ object FoodLog {
         val app = context.applicationContext
         ui.value = LogUi(menu = MenuUi(url, dish), busy = "Reading ${MenuSearch.host(url)}…")
         job = AppScope.scope.launch {
-            val page = runCatching { withContext(Dispatchers.IO) { MenuSearch.readMenu(url, render(app)) { s -> busy(s) } } }
-                .getOrElse { MenuPage(url, MenuSearch.host(url), emptyList(), "") }
+            var page = runCatching { withContext(Dispatchers.IO) { MenuSearch.readMenu(url, render(app)) { s -> busy(s) } } }
+                .getOrElse { MenuPage(url, MenuSearch.nameFromUrl(url), emptyList(), "", blocked = true) }
+            val key = SearchKey.key
+            if (page.blocked && key != null) {
+                // The site turned the phone away: read it through the search service, or search for the menu elsewhere.
+                if (key.startsWith("tvly-")) {
+                    busy("${page.host} turned the app away; reading it through Tavily…")
+                    runCatching { withContext(Dispatchers.IO) { MenuSearch.tavilyExtract(key, url) } }.getOrNull()?.let { text ->
+                        val p2 = MenuParser.fromText(text, url, page.title)
+                        if (p2.items.isNotEmpty() || MenuSearch.dishOn(p2, dish).match != null) page = p2
+                    }
+                }
+                if (page.blocked && dish.isNotBlank()) {
+                    val q = RestaurantQuery(dish, page.title)
+                    val found = runCatching { withContext(Dispatchers.IO) { MenuSearch.find(key, q, render(app)) { s -> busy(s) } } }.getOrNull()
+                    if (found != null && (found.match != null || found.page?.items?.isNotEmpty() == true)) {
+                        handleFind(app, found, page.title, dish)
+                        return@launch
+                    }
+                }
+            }
+            if (page.blocked) {
+                android.util.Log.i("DailyFacts", "menu: ${page.url} blocked; name from link \"${page.title}\"")
+                ui.value = LogUi(
+                    menu = MenuUi(
+                        page.title, dish, needsKey = key == null,
+                        note = "${page.host} only opens in a full browser, so the app couldn't read it. Share the menu from the restaurant's " +
+                            "own website instead" + if (key == null) ", or add a search key in Settings to find it from here." else ".",
+                    ),
+                )
+                return@launch
+            }
             handleFind(app, withContext(Dispatchers.Default) { MenuSearch.dishOn(page, dish) }, page.title.ifBlank { page.host }, dish)
         }
     }

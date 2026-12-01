@@ -115,6 +115,17 @@ class MenuTest {
     }
 
     @Test
+    fun knowsWhenASiteTurnsTheAppAway() {
+        val check = MenuPage("https://order.toasttab.com/online/x", "Just a moment...", emptyList(), "order.toasttab.com\nVerifying you are human. This may take a few seconds.")
+        assertTrue(MenuSearch.isBlocked(check))
+        assertTrue(!MenuSearch.isBlocked(MenuPage("https://x.example", "Joe's Diner", listOf(MenuItem("Patty Melt")), "")))
+        assertEquals("Wrights BBQ", MenuSearch.nameFromUrl("https://order.toasttab.com/online/wrights-bbq-new-location-208-ne-3rd-st"))
+        assertEquals("Wrights BBQ", MenuSearch.nameFromUrl("https://www.toasttab.com/wrights-bbq-exisiting-location-2212-main-dr/v3"))
+        assertEquals("Whole Hog Cafe Fayetteville", MenuSearch.nameFromUrl("https://www.toasttab.com/local/order/whole-hog-cafe-fayetteville"))
+        assertEquals("wrightsbbq", MenuSearch.nameFromUrl("https://www.wrightsbbq.com/menu/"))
+    }
+
+    @Test
     fun understandsHowYouSayIt() {
         val q = RestaurantQuery.parse("I went to wrights bbq in Bentonville AR and got the woopig")!!
         assertEquals("woopig", q.dish)

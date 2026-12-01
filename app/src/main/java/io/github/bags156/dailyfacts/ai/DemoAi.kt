@@ -10,7 +10,7 @@ object DemoAi {
         "Question:" in prompt ->
             "Yes. You have about 900 calories left today, so two slices of cheese pizza (about 570) fit. Add a side salad and " +
                 "skip the second soda to keep sodium near your limit."
-        "restaurant dish" in prompt -> {
+        "Menu description:" in prompt -> {
             // The demo stands in for the model with the app's own reading of the description.
             val dish = prompt.substringAfter("Dish: ", "").substringBefore("\n")
             val desc = prompt.substringAfter("Menu description: ", "").substringBefore("\n").removePrefix("(none)")

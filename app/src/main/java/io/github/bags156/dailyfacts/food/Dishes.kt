@@ -47,8 +47,9 @@ object Dishes {
             when {
                 r == null -> note = "$label didn't answer in time, so this uses the app's typical restaurant portions."
                 r.isFailure -> note = "$label couldn't read the dish, so this uses the app's typical restaurant portions."
+                ai.isEmpty() -> note = "$label's answer wasn't usable, so this uses the app's typical restaurant portions."
                 // An answer that misses most of what the menu lists isn't better than the rules.
-                ai.isEmpty() || ai.size < rules.size - 2 -> note = "$label's answer left out parts of the dish, so this uses the app's typical restaurant portions."
+                ai.size < rules.size - 2 -> note = "$label's answer left out parts of the dish, so this uses the app's typical restaurant portions."
                 else -> parts = ai
             }
             Diag.log("Dish \"${dish.name.take(30)}\": ${if (parts != null) "$label gave ${ai.size} parts" else note}")

@@ -64,7 +64,7 @@ share "https://order.toasttab.com/online/wrights-bbq-new-location-208-ne-3rd-st"
 sleep 55
 scroll_down; scroll_down; shoot 07-toast 2
 # typed as a sentence, without a search key
-launch --es demo 1 --es tab today --es food "went to wrights bbq in Bentonville AR and got the woopig"
+launch --es demo 1 --es tab today --es food "'went to wrights bbq in Bentonville AR and got the woopig'"
 sleep 30
 scroll_down; scroll_down; shoot 09-restaurant-typed 2
 scroll_down; shoot 09-restaurant-typed-2 2
