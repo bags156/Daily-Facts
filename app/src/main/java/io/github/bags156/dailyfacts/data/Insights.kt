@@ -33,6 +33,8 @@ val FOOD_IDEAS: Map<String, List<String>> = mapOf(
     "zn" to listOf("lean beef", "pumpkin seeds", "chickpeas", "cashews", "oysters"),
 )
 
+private fun n(v: Number): String = String.format(java.util.Locale.US, "%,d", v.toLong())
+
 private val MICRO_KEYS = listOf("fib", "k", "ca", "mg", "vD", "vC", "vA", "vE", "vK", "b6", "b12", "fol", "fe", "zn")
 
 /**
@@ -75,15 +77,15 @@ fun insights(data: AppData, today: LocalDate = LocalDate.now()): List<Finding> {
             when {
                 eaten < pl.floor - 100 -> out += Finding(
                     "kcal-low", Level.Act, "Eating well under your budget",
-                    "You averaged ${eaten.roundToInt()} calories on logged days, under the ${pl.floor} floor. Eating this little tends to cost muscle and stall loss. Aim closer to ${pl.budget}.",
+                    "You averaged ${n(eaten.roundToInt())} calories on logged days, under the ${n(pl.floor)} floor. Eating this little tends to cost muscle and stall loss. Aim closer to ${n(pl.budget)}.",
                     FOOD_IDEAS.getValue("pro").take(3),
                 )
                 eaten > pl.budget + 250 -> out += Finding(
                     "kcal-high", Level.Watch, "Running over budget",
-                    "You averaged ${eaten.roundToInt()} calories against a ${pl.budget} budget, about ${(eaten - pl.budget).roundToInt()} over a day." +
+                    "You averaged ${n(eaten.roundToInt())} calories against a ${n(pl.budget)} budget, about ${n((eaten - pl.budget).roundToInt())} over a day." +
                         topSources(logged, "kcal")?.let { " Biggest contributors: $it." }.orEmpty(),
                 )
-                else -> out += Finding("kcal-ok", Level.Good, "Calories on plan", "You averaged ${eaten.roundToInt()} against a ${pl.budget} budget.")
+                else -> out += Finding("kcal-ok", Level.Good, "Calories on plan", "You averaged ${n(eaten.roundToInt())} against a ${n(pl.budget)} budget.")
             }
         }
         // Protein
