@@ -153,14 +153,31 @@ def build_source(code, data_type, url, report):
         foods[fid] = {"desc": clean(r["description"]), "cat": clean(cat), "n": {}, "portions": []}
     report.append(f"[{code}] foods: {len(foods)}")
 
+    for name in ("food.csv", "food_nutrient.csv", "food_portion.csv"):
+        for k, r in enumerate(rows(z, name)):
+            report.append(f"[{code}] {name} row {k}: {dict(list(r.items())[:9])}")
+            if k >= 1:
+                break
+
     wanted = {str(i) for _, ids, _ in NUTRIENTS for i in ids}
+    seen_rows = matched_food = matched_both = 0
     for r in rows(z, "food_nutrient.csv"):
-        f = foods.get(r["fdc_id"])
-        if f is None or r["nutrient_id"] not in wanted:
+        seen_rows += 1
+        fid = (r.get("fdc_id") or "").strip()
+        nid = (r.get("nutrient_id") or "").strip()
+        if nid.endswith(".0"):
+            nid = nid[:-2]
+        f = foods.get(fid)
+        if f is None:
             continue
+        matched_food += 1
+        if nid not in wanted:
+            continue
+        matched_both += 1
         v = num(r.get("amount"))
         if v is not None:
-            f["n"][r["nutrient_id"]] = v
+            f["n"][nid] = v
+    report.append(f"[{code}] food_nutrient rows {seen_rows:,}; for kept foods {matched_food:,}; wanted nutrients {matched_both:,}")
 
     for r in rows(z, "food_portion.csv"):
         f = foods.get(r["fdc_id"])
