@@ -44,23 +44,29 @@ adb shell cmd statusbar expand-notifications || true
 shoot 06-reminder 3
 adb shell cmd statusbar collapse || true
 
-# 3. a restaurant menu page shared from the browser (real page, read on the emulator)
-MENU_URL="https://order.toasttab.com/online/wrights-bbq-new-location-208-ne-3rd-st"
-adb shell am force-stop "$PKG"
-adb shell am start -W -n "$PKG/.MainActivity" -a android.intent.action.SEND -t text/plain \
-  --es android.intent.extra.TEXT "$MENU_URL" --es demo 1 > /dev/null
-shoot 07-menu-shared 45
-scroll_down; shoot 07-menu-shared-2 2
-scroll_down; shoot 07-menu-shared-3 2
-adb shell am force-stop "$PKG"
-adb shell am start -W -n "$PKG/.MainActivity" -a android.intent.action.SEND -t text/plain \
-  --es android.intent.extra.TEXT "$MENU_URL" --es demo 1 --es dish "woopig" > /dev/null
-shoot 08-dish 50
+# 3. restaurant menus shared from the browser (real pages, read on the emulator)
+share() {
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" -a android.intent.action.SEND -t text/plain \
+    --es android.intent.extra.TEXT "$1" --es demo 1 "${@:2}" > /dev/null
+}
+share "https://wrightsbbq.com/" --es dish "woopig"
+sleep 50
+scroll_down; scroll_down; shoot 08-dish 2
 scroll_down; shoot 08-dish-2 2
 scroll_down; shoot 08-dish-3 2
+share "https://wrightsbbq.com/"
+sleep 45
+scroll_down; scroll_down; shoot 07-menu-shared 2
+scroll_down; shoot 07-menu-shared-2 2
+# Toast's ordering pages turn away data-center addresses; this logs what the off-screen browser saw.
+share "https://order.toasttab.com/online/wrights-bbq-new-location-208-ne-3rd-st"
+sleep 55
+scroll_down; scroll_down; shoot 07-toast 2
 # typed as a sentence, without a search key
 launch --es demo 1 --es tab today --es food "went to wrights bbq in Bentonville AR and got the woopig"
-shoot 09-restaurant-typed 12
+sleep 30
+scroll_down; scroll_down; shoot 09-restaurant-typed 2
 scroll_down; shoot 09-restaurant-typed-2 2
 
 # 4. sample data, each tab

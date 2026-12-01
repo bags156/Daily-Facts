@@ -134,6 +134,7 @@ object MenuParser {
         if (name.length !in 2..80 || name.startsWith("http")) return null
         val type = (o.optString("@type") + " " + o.optString("__typename") + " " + o.optString("type")).lowercase(Locale.US)
         val desc = o.optString("description").ifBlank { o.optString("desc") }.trim()
+            .takeUnless { it.lowercase(Locale.US) in setOf("none", "null", "n/a", "undefined") }.orEmpty()
         val hasPrice = PRICE_KEYS.any { o.has(it) }
         val looksLikeDish = "menuitem" in type || (type.contains("item") && !type.contains("modifier")) || (hasPrice && desc.isNotBlank())
         if (!looksLikeDish) return null
