@@ -131,4 +131,26 @@ class ModelTest {
         assertEquals("Snacks", autoMeal(15, 30))
         assertEquals("Dinner", autoMeal(18, 45))
     }
+
+    @Test
+    fun watersCountTowardTheWaterGoalHoweverTheyWereLogged() {
+        fun f(name: String, kcal: Int, grams: Double? = null, portion: String? = null, waterOz: Double = 0.0) =
+            Food(newId(), name, kcal, 0, "Lunch", grams = grams, portion = portion, waterOz = waterOz)
+        val day = Day(
+            water = 24,
+            food = listOf(
+                f("Water, carbonated, flavored", 0, 360.0, "1 can", waterOz = 12.2), // logged on this version
+                f("Water, carbonated, flavored", 0, 360.0, "1 can"), // logged before water was worked out at logging time
+                f("Lime LaCroix", 0), // typed in by hand
+                f("LaCroix Lime Sparkling Water", 0, 355.0, "1 serving (12 fl oz (355 mL))"), // scanned
+                f("Water, tap", 0, 453.6, "16 oz"),
+                f("Coffee, NS as to type", 2, 360.0, "1 cup"),
+                f("Beverages, carbonated, low calorie, other than cola or pepper, with aspartame, contains caffeine", 0, 355.0, "1 can (12 fl oz)"),
+                f("Hard seltzer", 100, 360.0, "1 can"),
+                f("Watermelon, raw", 46, 152.0, "1 cup"),
+            ),
+        )
+        assertEquals(12 + 12 + 12 + 12 + 16, day.drinkWater)
+        assertEquals(24 + 64, day.waterTotal)
+    }
 }

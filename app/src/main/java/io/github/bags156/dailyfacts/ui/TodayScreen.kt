@@ -413,7 +413,7 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
                             append(f.name)
                             val sub = listOfNotNull(
                                 f.portion, if (f.est) "estimate" else null, if (f.nutrients.isEmpty()) "calories only" else null,
-                                if (f.waterOz > 0) "${fmt(f.waterOz)} oz toward water" else null,
+                                io.github.bags156.dailyfacts.data.Hydration.of(f).takeIf { it > 0 }?.let { "${fmt(it)} oz toward water" },
                             )
                             if (sub.isNotEmpty()) withStyle(SpanStyle(color = c.mute, fontSize = 13.sp)) { append("\n" + sub.joinToString(" · ")) }
                         },
@@ -464,7 +464,11 @@ internal fun LookupRows(r: LookupResult, meal: String, onChange: (LookupResult) 
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
                     Text(item.food.description, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp)
-                    Text("${item.resolved.label} · ${item.resolved.grams.roundToInt()} g · ${from(item)}", fontSize = 13.sp, color = c.mute, lineHeight = 17.sp)
+                    Text(
+                        "${item.resolved.label} · ${item.resolved.grams.roundToInt()} g · ${from(item)}" +
+                            if (f.waterOz > 0) " · ${fmt(f.waterOz)} oz toward water" else "",
+                        fontSize = 13.sp, color = c.mute, lineHeight = 17.sp,
+                    )
                 }
                 Text("${fmt(f.kcal)}", fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp))
             }
@@ -530,6 +534,7 @@ private fun ProductCard(p: Product, meal: String, onAdd: (Food) -> Unit, onDisca
             fontSize = 15.sp,
             modifier = Modifier.padding(top = 10.dp),
         )
+        if (f.waterOz > 0) Fine("Counts ${fmt(f.waterOz)} oz toward your water goal.", Modifier.padding(top = 4.dp))
         SpacedRow(Modifier.padding(top = 10.dp)) {
             InkButton("Add to $meal", onClick = { onAdd(f) })
             InkButton("Discard", ghost = true, onClick = onDiscard)

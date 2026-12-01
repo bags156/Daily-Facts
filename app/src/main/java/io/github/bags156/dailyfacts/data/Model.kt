@@ -136,23 +136,34 @@ data class Food(
 
 /** Which logged drinks count toward the water goal. */
 object Hydration {
-    private val WATERS = Regex("""\b(water|seltzer|club soda|lacroix|la croix|bubly|spindrift|waterloo|topo chico|perrier|pellegrino|gerolsteiner|polar)\b""", RegexOption.IGNORE_CASE)
-    private val NOT_WATER = Regex(
-        """\b(coffee|tea|juice|broth|soup|stock|milk|tonic|coconut|hard seltzer|alcohol|beer|wine|vodka|rum|whiskey|cocktail|prepared with|diluted|made with|reconstituted|soda pop|cola|energy|vitamin water|enhanced, regular|corn syrup|sweetened with sugar)\b""",
+    private val WATERS = Regex(
+        """\b(water|seltzer|club soda|sparkling|carbonated|mineral|lacroix|la croix|bubly|spindrift|waterloo|topo chico|perrier|pellegrino|gerolsteiner|polar)\b""",
         RegexOption.IGNORE_CASE,
     )
+    private val NOT_WATER = Regex(
+        """\b(coffee|tea|juice|broth|soup|stock|milk|tonic|coconut|hard seltzer|alcohol|alcoholic|beer|wine|vodka|rum|whiskey|cocktail|prepared with|diluted|made with|reconstituted|soda pop|soft drink|cola|pepper|ginger ale|lemon-lime|root beer|aspartame|saccharin|energy|vitamin water|enhanced, regular|corn syrup|sweetened with sugar|cider|lemonade|limeade|watermelon|chestnut|cress|convolvulus)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CANNED = Regex("""\b(lacroix|la croix|bubly|spindrift|waterloo|polar)\b""", RegexOption.IGNORE_CASE)
+    private val OZ = Regex("""(\d+(?:\.\d+)?)\s*(?:fl\.?\s*)?(?:oz|ounces?)\b""", RegexOption.IGNORE_CASE)
 
     /**
-     * Fluid ounces toward the water goal for a drink of [grams] with [kcal] calories: plain, sparkling, mineral and
-     * flavored waters with next to no calories. Coffee, tea, soda, juice and milk don't count.
+     * Fluid ounces toward the water goal: plain, sparkling, mineral and flavored waters with next to no calories.
+     * Coffee, tea, soda (diet too), juice and milk don't count. The amount comes from the portion ("16 oz"), the
+     * weight, an amount in the name ("Water 16 oz"), or a can for canned brands ("Lime LaCroix", typed in by hand).
      */
     fun waterOz(name: String, grams: Double?, kcal: Double, portion: String? = null): Double {
-        if (grams == null || grams <= 0 || !WATERS.containsMatchIn(name) || NOT_WATER.containsMatchIn(name)) return 0.0
-        if (kcal / grams * 100.0 > 6.0) return 0.0
-        // "16 oz" of a drink means fluid ounces.
-        Regex("""^(\d+(?:\.\d+)?)\s*(?:fl\s*)?oz\b""").find(portion?.lowercase().orEmpty())?.let { return it.groupValues[1].toDouble() }
-        return Math.round(grams / 29.57 * 10) / 10.0
+        if (!WATERS.containsMatchIn(name) || NOT_WATER.containsMatchIn(name)) return 0.0
+        val g = grams?.takeIf { it > 0 }
+        if (if (g != null) kcal / g * 100.0 > 6.0 else kcal > 10.0) return 0.0
+        OZ.find(portion.orEmpty())?.takeIf { it.range.first == 0 }?.let { return it.groupValues[1].toDouble() }
+        if (g != null) return Math.round(g / 29.57 * 10) / 10.0
+        OZ.find(name)?.let { return it.groupValues[1].toDouble() }
+        return if (CANNED.containsMatchIn(name)) 12.0 else 0.0
     }
+
+    /** What a logged food adds toward water, for entries saved before this was worked out at logging time too. */
+    fun of(f: Food): Double = if (f.waterOz > 0) f.waterOz else waterOz(f.name, f.grams, f.kcal.toDouble(), f.portion)
 }
 
 data class Workout(val id: String, val name: String, val minutes: Int, val kcal: Int) {
@@ -183,7 +194,7 @@ data class Day(
     val burned: Int get() = workouts.sumOf { it.kcal }
 
     /** Ounces of water from drinks logged as food (a LaCroix, a bottle of water). */
-    val drinkWater: Int get() = food.sumOf { it.waterOz }.roundToInt()
+    val drinkWater: Int get() = food.sumOf { Hydration.of(it) }.roundToInt()
 
     /** Water toward the goal: cups tapped plus waters logged as food. */
     val waterTotal: Int get() = water + drinkWater
