@@ -10,7 +10,7 @@ enum class TargetKind { AtLeast, AtMost, Info }
 data class Nutrient(val key: String, val name: String, val unit: String, val group: NutrientGroup)
 
 /**
- * Same keys, same order as the columns of assets/foods.tsv.gz (scripts/build_foods.py).
+ * Same keys, same order as the columns of assets/foods.dat (scripts/build_foods.py).
  * All values are per logged portion in the app, per 100 g in the asset.
  */
 val NUTRIENTS = listOf(

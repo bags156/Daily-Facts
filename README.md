@@ -2,15 +2,33 @@
 
 A weight-loss companion laid out like a Nutrition Facts label for your whole day: calories left as the big number, then your budget, food and exercise, then protein, water and steps as a percent of each goal. Built for a desk-job routine. No account, no cloud service and no analytics. Android 8.0+ (API 26); targets Android 16 (API 36).
 
-This is the phone version of the Daily Facts web page. It keeps its own log on the phone; you can bring the web log over (see **Import from the web version**).
+This is the phone version of the Daily Facts web page. It keeps its own log on the phone; you can bring the web log over (see **Import from the web version**). Food understanding and health suggestions run on the phone with Gemini Nano or Gemma 4.
 
 ## What it does
 
 - **Plan:** enter age, height, weight, goal and pace (½, 1 or 1½ lb a week). The app works out a daily calorie budget: resting burn from the Mifflin-St Jeor formula, ×1.2 for a desk-job day, minus 500 calories per pound a week. It never goes below 1,500 (men) or 1,200 (women), refuses goals under a healthy BMI for your height, and recalculates from your 7-day trend weight, so the budget comes down as you do. Protein target is 0.8 g per pound of goal weight.
-- **Today:** the label, then logging. Type food with calories and protein, pick the meal (it defaults by time of day), or tap a recent item to log it again. Tap the glasses to log water. Workouts add their extra burn above resting (MET − 1) to the day's budget. Everyday steps don't, because the desk-job baseline already counts them. Swipe through past days with ‹ ›; deletes can be undone.
-- **Steps from Health Connect:** connect once and each day's step total fills in by itself from whatever writes steps to Health Connect: your Oura Ring app (turn on its Health Connect export), Samsung Health, Google Fit or the phone's pedometer. Health Connect merges sources by your app priority, so steps aren't double-counted. A day where you typed steps yourself is left alone, with a button to switch it back. Reads only; writes nothing.
-- **Progress:** log weigh-ins (any day), see a chart of single weigh-ins and the 7-day average against your goal, your recent pace and projected goal date, and a 4-week grid of the days you hit your calorie, water and step goals.
-- **Claude (optional):** add your own Anthropic API key under Plan and two buttons appear. **Estimate with Claude** turns "chicken burrito bowl and chips" into items with calories and protein you can edit before adding. **Check in** gives one observation and one next step for the day. Uses `claude-haiku-5-5`, billed to your API account. The key is encrypted with the Android Keystore. Nothing is sent unless you tap one of those buttons, and then only the food text or that day's totals.
+- **Log food in plain words:** type "2 eggs, toast with butter and a large latte" and tap **Look up**. The on-device AI splits it into foods and amounts and picks the closest match from the built-in USDA food database; you can change the match or the amount before adding. Recent foods are one tap.
+- **Scan barcodes:** **Scan barcode** opens Google's scanner (no camera permission needed). The product comes from Open Food Facts; if it isn't there, type its Nutrition Facts once and it scans next time. Every product is cached on the phone, so rescans work offline.
+- **Nutrition label:** the Today tab reads like a Nutrition Facts panel for your day: calories left, then total fat, saturated fat, sodium, carbohydrate, fiber, sugars and protein, then vitamin D, calcium, iron and potassium, water and steps, each against your daily goal.
+- **Health tab:** a week of findings from plain rules (protein, fiber, sodium, saturated fat, 14 vitamins and minerals against the National Academies' targets for your age and sex, calories against the floor, water, steps, sleep, weight pace), with foods that would help. The on-device AI turns them into three suggestions and answers questions like "can I fit pizza in tonight?" using your actual numbers. Full table of macros, vitamins and minerals for today or the 7-day average.
+- **Water, steps, activity, weight:** tap glasses for water; steps fill in from Health Connect (your Oura Ring app's export, or the phone's pedometer); workouts add their burn above resting (MET − 1); weigh-ins show a 7-day trend, recent pace and goal date, plus a 4-week grid of goals met.
+
+## On-device AI
+
+Chosen under **Plan → On-device AI**:
+
+- **Gemini Nano (default):** Google's on-device model, kept by Android's AICore service and reached through ML Kit's Prompt API. Nothing to download into the app. Supported on the OnePlus 15. It isn't available with an unlocked bootloader or with AICore disabled.
+- **Gemma 4:** Gemma 4 E2B (Apache 2.0), run inside the app by LiteRT-LM on the GPU (CPU fallback). A one-time ~2.6 GB download from Hugging Face (`litert-community/gemma-4-E2B-it-litert-lm`), or **Choose file** if you already have `gemma-4-E2B-it.litertlm`.
+- **Off:** food lookups use the plain database search; findings still update.
+
+The model reads text and writes words. Nutrient numbers always come from the database, and the health findings come from fixed rules, so a model mistake can't change your totals. It's prompted not to diagnose, not to suggest supplement doses, and never to suggest eating under the calorie floor.
+
+## Data and privacy
+
+- Food data: USDA FoodData Central, public domain. FNDDS survey foods (as eaten, with household portions) and SR Legacy (ingredients): 13,224 foods with 22 nutrients each. Rebuilt by **Actions → Build food data** (`scripts/build_foods.py`).
+- Your log is one JSON file in the app's private storage. Android backup is off for it (health data), so use **Plan → Your data → Export** now and then.
+- Health Connect: reads steps and, if you turn it on, sleep. Writes nothing.
+- The internet is used only for barcode lookups (the barcode number goes to Open Food Facts; nothing else) and the optional Gemma download.
 
 ## Install
 
@@ -26,10 +44,6 @@ Releases are signed with the public key in `signing/`, so each one installs over
 
 On the web page, go to **Plan → Copy all data as JSON**. In the app, go to **Plan → Your data**, paste it and tap **Import pasted data**. Days you've already logged on the phone are kept; days, weigh-ins and the plan you don't have yet are added. **Import file** reads a file exported from either version.
 
-## Your data
-
-The log is one JSON file in the app's private storage. Android backup is turned off for it (it's health data), so use **Plan → Your data → Export** to keep a copy, especially before changing phones.
-
 ## Checking the UI without a phone
 
 Every push to a branch other than `main` runs **UI screenshots**: it boots an emulator, opens the app on sample data (debug builds only), captures every screen in light and dark, and pushes the PNGs and logcat to the `ci-screenshots` branch.
@@ -40,4 +54,4 @@ Change `version.txt` (for example to `0.2.0`) and push to `main` or `claude/dail
 
 ## Limits
 
-Calorie numbers are estimates: formulas for resting burn are typically within about 10% for most people, and food labels and Claude's estimates have their own error. Use the trend on the Progress tab to adjust. This app isn't medical advice; talk to a doctor before a diet if you have a health condition.
+Calorie numbers are estimates: formulas for resting burn are typically within about 10% for most people, and database portions and food labels have their own error. Use the trend on the Progress tab to adjust. This app isn't medical advice; talk to a doctor before a diet if you have a health condition.

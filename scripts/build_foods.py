@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Builds app/src/main/assets/foods.tsv.gz from USDA FoodData Central (public domain, CC0):
+Builds app/src/main/assets/foods.dat (gzipped TSV; not named .gz, which Android packaging mangles) from USDA FoodData Central (public domain, CC0):
 
   * FNDDS survey foods: about 5,400 foods "as eaten" (a chicken burrito, a latte, pizza from a
     restaurant) with household portions ("1 burrito", "1 cup").
@@ -58,7 +58,7 @@ NUTRIENTS = [
 ]
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "app", "src", "main", "assets", "foods.tsv.gz")
+OUT = os.path.join(ROOT, "app", "src", "main", "assets", "foods.dat")
 REPORT = os.path.join(ROOT, "scripts", "foods-report.txt")
 csv.field_size_limit(sys.maxsize)
 

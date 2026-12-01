@@ -70,6 +70,11 @@ android {
         }
     }
 
+    // The food table is already gzipped; store it as is.
+    androidResources {
+        noCompress += "dat"
+    }
+
     lint {
         abortOnError = false
         checkReleaseBuilds = false

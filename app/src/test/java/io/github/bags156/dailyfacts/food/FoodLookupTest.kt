@@ -8,7 +8,7 @@ import java.io.File
 
 class FoodLookupTest {
     private val db: FoodDb? by lazy {
-        listOf("src/main/assets/foods.tsv.gz", "app/src/main/assets/foods.tsv.gz", "/home/claude/daily-facts/app/src/main/assets/foods.tsv.gz")
+        listOf("src/main/assets/foods.dat", "app/src/main/assets/foods.dat", "/home/claude/daily-facts/app/src/main/assets/foods.dat")
             .map { File(it) }.firstOrNull { it.exists() }?.inputStream()?.let { FoodDb.load(it) }
     }
 
