@@ -47,7 +47,8 @@ object Demo {
         for (ago in 27 downTo 1) {
             if (rnd.nextInt(10) == 0) continue
             val food = mutableListOf(pick("Breakfast"), pick("Lunch"), pick("Dinner"))
-            repeat(rnd.nextInt(3)) { food += pick("Snacks") }
+            repeat(1 + rnd.nextInt(3)) { food += pick("Snacks") }
+            if (rnd.nextInt(3) > 0) food += Food(newId(), "Latte, 16 oz", 190, 12, "Breakfast")
             val walks = if (rnd.nextInt(3) == 0) listOf(Workout(newId(), "Walk, brisk", 30, 140)) else emptyList()
             days[today.minusDays(ago.toLong()).toString()] = Day(
                 food = food,

@@ -192,7 +192,8 @@ private fun WeightChart(pts: List<TrendPoint>, goal: Double) {
         if (hi - lo < 6) hi = lo + 6
         val d0 = LocalDate.parse(pts.first().date).toEpochDay()
         val d1 = max(LocalDate.parse(pts.last().date).toEpochDay(), d0 + 6)
-        fun x(d: String) = l + (LocalDate.parse(d).toEpochDay() - d0).toFloat() / (d1 - d0) * (size.width - l - r)
+        val inset = 12.dp.toPx()
+        fun x(d: String) = l + inset + (LocalDate.parse(d).toEpochDay() - d0).toFloat() / (d1 - d0) * (size.width - l - r - inset)
         fun y(v: Double) = (top + (hi - v) / (hi - lo) * (size.height - top - b)).toFloat()
         val step = listOf(1, 2, 5, 10, 20, 50).firstOrNull { (hi - lo) / it <= 5 } ?: 100
         var v = ceil(lo / step) * step

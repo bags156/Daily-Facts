@@ -559,7 +559,7 @@ private fun ActivityPanel(date: String, day: Day, kg: Double) {
                 Repository.addWorkout(date, Workout(newId(), type.name, m, kcal))
             })
         }
-        Fine("Counts the extra burn above resting, which the budget already covers.", Modifier.padding(top = 8.dp))
+        Fine("Counts only the burn above resting. Your budget already covers resting.", Modifier.padding(top = 8.dp))
         day.workouts.forEach { w ->
             ItemRow(
                 name = buildAnnotatedString { append("${w.name}, ${w.minutes} min") },
