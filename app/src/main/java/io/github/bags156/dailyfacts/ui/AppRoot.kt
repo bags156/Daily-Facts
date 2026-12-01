@@ -1,6 +1,8 @@
 package io.github.bags156.dailyfacts.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalDate
 
-enum class Tab(val label: String) { Today("Today"), Health("Health"), Progress("Progress"), Plan("Plan") }
+enum class Tab(val label: String) { Today("Today"), Health("Health"), Progress("Progress"), Plan("Plan"), Settings("Settings") }
 
 /** Which tab and day are showing. Kept outside composition so it survives rotation. */
 object Nav {
@@ -60,7 +62,7 @@ object Toasts {
 @Composable
 fun AppRoot() {
     val data by Repository.data.collectAsState()
-    val tab = if (data.profile == null) Tab.Plan else Nav.tab
+    val tab = if (data.profile == null && Nav.tab != Tab.Settings) Tab.Plan else Nav.tab
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TabBar(tab, locked = data.profile == null)
@@ -70,6 +72,7 @@ fun AppRoot() {
                     Tab.Health -> HealthScreen(data)
                     Tab.Progress -> ProgressScreen(data)
                     Tab.Plan -> PlanScreen(data)
+                    Tab.Settings -> SettingsScreen()
                 }
             }
         }
@@ -81,23 +84,23 @@ fun AppRoot() {
 private fun TabBar(current: Tab, locked: Boolean) {
     val c = LocalInk.current
     Column(Modifier.fillMaxWidth().background(c.bg)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == current
                 Column(
                     Modifier
                         .width(IntrinsicSize.Max)
-                        .selectable(selected = on, enabled = !locked || t == Tab.Plan, role = Role.Tab) {
+                        .selectable(selected = on, enabled = !locked || t == Tab.Plan || t == Tab.Settings, role = Role.Tab) {
                             Nav.tab = t
                             if (t == Tab.Today) Nav.rollToday()
                         }
-                        .padding(end = 18.dp),
+                        .padding(end = 16.dp),
                 ) {
                     Text(
                         t.label,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp,
-                        color = if (on) c.ink else if (locked && t != Tab.Plan) c.edge else c.mute,
+                        color = if (on) c.ink else if (locked && t != Tab.Plan && t != Tab.Settings) c.edge else c.mute,
                         modifier = Modifier.padding(top = 14.dp, bottom = 10.dp),
                     )
                     Box(Modifier.fillMaxWidth().height(4.dp).background(if (on) c.cal else c.bg))

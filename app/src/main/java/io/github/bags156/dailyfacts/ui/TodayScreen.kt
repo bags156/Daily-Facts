@@ -253,61 +253,15 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
     val aiEngine by LocalAi.engine.collectAsState()
     var text by rememberSaveable { mutableStateOf("") }
     var meal by rememberSaveable { mutableStateOf(LocalTime.now().let { autoMeal(it.hour, it.minute) }) }
-    var busy by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<LookupResult?>(null) }
-    var scanned by remember { mutableStateOf<Product?>(null) }
-    var unknownCode by remember { mutableStateOf<String?>(null) }
+    val log by FoodLog.ui.collectAsState()
     var manual by rememberSaveable { mutableStateOf(false) }
     var typedCode by rememberSaveable { mutableStateOf("") }
     val recents = remember(data.days) { recentFoods(data.days) }
+    val busy = log.busy
 
-    fun lookUp() {
-        val t = text.trim()
-        if (t.isEmpty() || busy != null) return
-        busy = if (aiState is AiState.Ready) "Reading with ${aiEngine.label}…" else "Searching the food database…"
-        error = null
-        scanned = null
-        unknownCode = null
-        scope.launch {
-            runCatching { Lookup.run(context, t) }
-                .onSuccess { r ->
-                    result = r.takeIf { it.items.isNotEmpty() }
-                    error = when {
-                        r.items.isEmpty() -> "Nothing in the food database matched. Try simpler words (\"turkey sandwich\"), or type the calories yourself."
-                        r.missing.isNotEmpty() -> "Couldn't find: ${r.missing.joinToString(", ")}."
-                        else -> null
-                    }
-                }
-                .onFailure { error = "Lookup failed: ${it.message}" }
-            busy = null
-        }
-    }
+    fun lookUp() = FoodLog.lookUp(context, text)
 
-    fun handleCode(raw: String) {
-        busy = "Looking up barcode…"
-        error = null
-        result = null
-        unknownCode = null
-        scope.launch {
-            when (val r = Barcodes.lookup(raw)) {
-                is BarcodeResult.Found -> scanned = r.product
-                is BarcodeResult.NotFound -> {
-                    unknownCode = r.barcode
-                    error = "Barcode ${r.barcode} isn't in Open Food Facts yet. Enter it from the label once and it'll scan next time."
-                }
-                is BarcodeResult.NoNutrition -> {
-                    unknownCode = r.barcode
-                    error = "${r.name.ifBlank { "That product" }} has no nutrition facts in Open Food Facts. Enter them from the label once and it'll scan next time."
-                }
-                is BarcodeResult.Offline -> {
-                    unknownCode = r.barcode
-                    error = "No connection to look up barcode ${r.barcode}. You can enter it from the label."
-                }
-            }
-            busy = null
-        }
-    }
+    fun handleCode(raw: String) = FoodLog.barcode(raw)
 
     fun scan() {
         val options = GmsBarcodeScannerOptions.Builder()
@@ -317,8 +271,8 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
         runCatching {
             GmsBarcodeScanning.getClient(context, options).startScan()
                 .addOnSuccessListener { b -> b.rawValue?.let { handleCode(it) } }
-                .addOnFailureListener { e -> error = "The scanner couldn't start (${e.message}). Type the barcode digits below instead." }
-        }.onFailure { error = "The scanner isn't available on this phone. Type the barcode digits below instead." }
+                .addOnFailureListener { e -> FoodLog.error("The scanner couldn't start (${e.message}). Type the barcode digits below instead.") }
+        }.onFailure { FoodLog.error("The scanner isn't available on this phone. Type the barcode digits below instead.") }
     }
 
     Panel("Log food") {
@@ -333,34 +287,37 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
         }
         val engineNote = when (aiState) {
             is AiState.Ready -> "${aiEngine.label} reads what you type on the phone; numbers come from the USDA food database."
-            is AiState.Off -> "Matching words against the USDA food database. Turn on on-device AI under Plan for better matching."
-            else -> "On-device AI isn't ready, so this matches words against the USDA food database. See Plan."
+            is AiState.Off -> "Matching words against the USDA food database. Turn on on-device AI in Settings for better matching."
+            else -> "On-device AI isn't ready, so this matches words against the USDA food database. See Settings."
         }
-        Fine(busy ?: engineNote, Modifier.padding(top = 8.dp))
-        error?.let { Text(it, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
+        if (busy != null) {
+            Text(busy, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
+            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp), color = c.cal, trackColor = c.soft)
+        } else {
+            Fine(engineNote, Modifier.padding(top = 8.dp))
+        }
+        log.error?.let { Text(it, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
 
-        result?.let { r ->
-            LookupCard(r, meal, onChange = { result = it }, onAdd = { foods ->
+        log.result?.let { r ->
+            LookupCard(r, meal, onChange = { FoodLog.setResult(it) }, onAdd = { foods ->
                 Repository.addFood(date, foods)
                 Toasts.show("Added ${foods.size} to $meal")
-                result = null
+                FoodLog.clear()
                 text = ""
-            }, onDiscard = { result = null })
+            }, onDiscard = { FoodLog.clear() })
         }
-        scanned?.let { prod ->
+        log.scanned?.let { prod ->
             ProductCard(prod, meal, onAdd = { f ->
                 Repository.addFood(date, listOf(f))
                 Toasts.show("Added ${f.name} to $meal")
-                scanned = null
-            }, onDiscard = { scanned = null })
+                FoodLog.clear()
+            }, onDiscard = { FoodLog.clear() })
         }
-        unknownCode?.let { code ->
+        log.unknownCode?.let { code ->
             LabelEntry(code, onSaved = { prod ->
                 scope.launch { Barcodes.remember(prod) }
-                unknownCode = null
-                error = null
-                scanned = prod
-            }, onCancel = { unknownCode = null; error = null })
+                FoodLog.setScanned(prod)
+            }, onCancel = { FoodLog.clearUnknown() })
         }
 
         SpacedRow(Modifier.padding(top = 10.dp)) {
@@ -495,6 +452,7 @@ private fun LookupCard(r: LookupResult, meal: String, onChange: (LookupResult) -
             (if (r.usedAi) "Read on the phone by on-device AI. " else "") + "Nutrients from USDA FoodData Central. Use − + or Change if the amount or food is off.",
             Modifier.padding(top = 10.dp),
         )
+        r.aiNote?.let { Fine(it, Modifier.padding(top = 6.dp), color = c.cal) }
         SpacedRow(Modifier.padding(top = 10.dp)) {
             InkButton("Add to $meal", onClick = { onAdd(foods) })
             InkButton("Discard", ghost = true, onClick = onDiscard)

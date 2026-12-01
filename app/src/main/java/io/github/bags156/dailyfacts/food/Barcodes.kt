@@ -72,6 +72,7 @@ sealed class BarcodeResult {
     data class NotFound(val barcode: String) : BarcodeResult()
     data class NoNutrition(val barcode: String, val name: String) : BarcodeResult()
     data class Offline(val barcode: String) : BarcodeResult()
+    data class OnlineOff(val barcode: String) : BarcodeResult()
 }
 
 /**
@@ -84,9 +85,21 @@ object Barcodes {
     private val lock = Mutex()
     private var cache: MutableMap<String, Product>? = null
 
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** Settings: look up barcodes the phone hasn't seen before at Open Food Facts. */
+    val online: Boolean get() = prefs?.getBoolean("barcodeOnline", true) ?: true
+
+    fun setOnline(on: Boolean) {
+        prefs?.edit()?.putBoolean("barcodeOnline", on)?.apply()
+    }
+
     fun init(context: Context) {
         file = File(context.filesDir, "products.json")
+        prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     }
+
+    suspend fun savedCount(): Int = withContext(Dispatchers.IO) { lock.withLock { load().size } }
 
     private fun load(): MutableMap<String, Product> {
         cache?.let { return it }
@@ -121,6 +134,7 @@ object Barcodes {
     suspend fun lookup(raw: String): BarcodeResult = withContext(Dispatchers.IO) {
         val code = normalize(raw)
         lock.withLock { load()[code] }?.let { return@withContext BarcodeResult.Found(it) }
+        if (!online) return@withContext BarcodeResult.OnlineOff(code)
         val candidates = listOf(code, code.trimStart('0').padStart(12, '0'), "0$code").distinct()
         var reached = false
         for (c in candidates) {

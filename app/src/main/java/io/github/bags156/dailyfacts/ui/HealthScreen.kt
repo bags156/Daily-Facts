@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bags156.dailyfacts.ai.AiState
 import io.github.bags156.dailyfacts.ai.AiTasks
+import io.github.bags156.dailyfacts.ai.AppScope
 import io.github.bags156.dailyfacts.ai.LocalAi
 import io.github.bags156.dailyfacts.data.AppData
 import io.github.bags156.dailyfacts.data.Finding
@@ -96,7 +97,12 @@ fun HealthScreen(data: AppData) {
                         onClick = {
                             busy = true
                             scope.launch {
-                                note = runCatching { AiTasks.coach(context, data, findings) }.getOrElse { "The on-device model couldn't answer (${it.message})." }
+                                val r = AppScope.within(120_000) { AiTasks.coach(context, data, findings) }
+                                note = when {
+                                    r == null -> "The on-device model didn't answer within two minutes. Check Settings → On-device AI."
+                                    r.isFailure -> "The on-device model couldn't answer (${r.exceptionOrNull()?.message})."
+                                    else -> r.getOrNull().orEmpty()
+                                }
                                 CoachCache.note = note
                                 CoachCache.forDay = today.toString()
                                 busy = false
@@ -111,7 +117,12 @@ fun HealthScreen(data: AppData) {
                             asking = true
                             val q = question
                             scope.launch {
-                                answer = runCatching { AiTasks.ask(context, data, q) }.getOrElse { "The on-device model couldn't answer (${it.message})." }
+                                val r = AppScope.within(120_000) { AiTasks.ask(context, data, q) }
+                                answer = when {
+                                    r == null -> "The on-device model didn't answer within two minutes. Check Settings → On-device AI."
+                                    r.isFailure -> "The on-device model couldn't answer (${r.exceptionOrNull()?.message})."
+                                    else -> r.getOrNull().orEmpty()
+                                }
                                 asking = false
                             }
                         })
@@ -120,15 +131,15 @@ fun HealthScreen(data: AppData) {
                 } else {
                     Text(
                         when (val s = aiState) {
-                            is AiState.Off -> "On-device AI is off. The findings below still update from your log; turn on Gemini Nano or Gemma 4 under Plan for written suggestions and questions."
+                            is AiState.Off -> "On-device AI is off. The findings below still update from your log; turn on Gemini Nano or Gemma 4 under Settings for written suggestions and questions."
                             is AiState.Working -> s.message
-                            is AiState.NeedsSetup -> "${engine.label} needs setting up under Plan. " + s.message
+                            is AiState.NeedsSetup -> "${engine.label} needs setting up under Settings. " + s.message
                             is AiState.Unavailable -> s.message
                             else -> "Checking on-device AI…"
                         },
                         fontSize = 15.sp, lineHeight = 21.sp,
                     )
-                    InkButton("Open Plan", ghost = true, modifier = Modifier.padding(top = 10.dp), onClick = { Nav.tab = Tab.Plan })
+                    InkButton("Open Settings", ghost = true, modifier = Modifier.padding(top = 10.dp), onClick = { Nav.tab = Tab.Settings })
                 }
             }
         }

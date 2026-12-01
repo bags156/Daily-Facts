@@ -26,7 +26,7 @@ sealed class AiState {
 
 class AiNotReady : Exception("On-device AI isn't ready")
 
-/** Which on-device model is in use and whether it's ready. Gemini Nano unless you pick Gemma 4 or Off under Plan. */
+/** Which on-device model is in use and whether it's ready. Gemini Nano unless you pick Gemma 4 or Off in Settings. */
 object LocalAi {
     private lateinit var prefs: SharedPreferences
     private val _engine = MutableStateFlow(AiEngine.Nano)
@@ -46,6 +46,59 @@ object LocalAi {
     fun init(context: Context) {
         prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
         _engine.value = AiEngine.entries.firstOrNull { it.key == prefs.getString("aiEngine", "nano") } ?: AiEngine.Nano
+        GemmaEngine.useGpu = prefs.getBoolean("gemmaGpu", true)
+        GemmaEngine.model = GemmaModel.entries.firstOrNull { it.key == prefs.getString("gemmaModel", "e2b") } ?: GemmaModel.E2B
+        NanoEngine.fast = prefs.getBoolean("nanoFast", false)
+        NanoEngine.preview = prefs.getBoolean("nanoPreview", false)
+        // The app died while Gemma was loading or answering last time: don't crash again the same way.
+        prefs.getString(GemmaEngine.GUARD, null)?.let { what ->
+            val gpu = what.endsWith("GPU")
+            val phase = if (what.startsWith("load")) "loading" else "answering"
+            if (gpu) {
+                setGemmaGpu(false)
+                Diag.log("Gemma 4 closed the app while $phase on the GPU. Switched it to the CPU, which is slower but steadier.")
+            } else if (what.startsWith("load")) {
+                prefs.edit().putString("aiEngine", AiEngine.Off.key).apply()
+                _engine.value = AiEngine.Off
+                Diag.log("Gemma 4 closed the app while loading on the CPU, so on-device AI is off. Try Gemini Nano, or delete and re-download Gemma 4.")
+            } else {
+                Diag.log("Gemma 4 closed the app while answering on the CPU.")
+            }
+            prefs.edit().remove(GemmaEngine.GUARD).commit()
+        }
+    }
+
+    val gemmaGpu: Boolean get() = prefs.getBoolean("gemmaGpu", true)
+
+    /** Settings: let the AI read food descriptions (otherwise lookups use the plain search). */
+    val useForLookups: Boolean get() = prefs.getBoolean("aiLookups", true)
+
+    fun setUseForLookups(on: Boolean) = prefs.edit().putBoolean("aiLookups", on).apply()
+
+    val nanoFast: Boolean get() = prefs.getBoolean("nanoFast", false)
+    val nanoPreview: Boolean get() = prefs.getBoolean("nanoPreview", false)
+
+    fun setNano(context: Context, fast: Boolean, preview: Boolean) {
+        prefs.edit().putBoolean("nanoFast", fast).putBoolean("nanoPreview", preview).apply()
+        NanoEngine.fast = fast
+        NanoEngine.preview = preview
+        NanoEngine.close()
+        _state.value = AiState.Checking
+    }
+
+    fun setGemmaModel(m: GemmaModel) {
+        prefs.edit().putString("gemmaModel", m.key).apply()
+        GemmaEngine.close()
+        GemmaEngine.model = m
+        _state.value = AiState.Checking
+    }
+
+    private fun needsGemma() = "Gemma 4 ${GemmaEngine.model.name} needs a one-time download of about ${GemmaEngine.model.label.substringAfter("· ")}."
+
+    fun setGemmaGpu(on: Boolean) {
+        prefs.edit().putBoolean("gemmaGpu", on).apply()
+        GemmaEngine.useGpu = on
+        GemmaEngine.close()
     }
 
     fun setEngine(context: Context, e: AiEngine) {
@@ -78,7 +131,7 @@ object LocalAi {
                 GemmaEngine.installed(context) -> AiState.Ready
                 gemmaDownloadId > 0 -> when (val d = GemmaEngine.checkDownload(context, gemmaDownloadId)) {
                     is GemmaDownload.Running -> AiState.Working(
-                        "Downloading Gemma 4: ${d.done / 1_000_000} of ${d.total / 1_000_000} MB",
+                        "Downloading Gemma 4 ${GemmaEngine.model.name}: ${d.done / 1_000_000} of ${d.total / 1_000_000} MB",
                         (d.done.toFloat() / d.total).coerceIn(0f, 1f),
                     )
                     GemmaDownload.Finished -> {
@@ -91,10 +144,10 @@ object LocalAi {
                     }
                     GemmaDownload.None -> {
                         gemmaDownloadId = 0
-                        AiState.NeedsSetup("Gemma 4 needs a one-time download of about 2.6 GB.")
+                        AiState.NeedsSetup(needsGemma())
                     }
                 }
-                else -> AiState.NeedsSetup("Gemma 4 needs a one-time download of about 2.6 GB.")
+                else -> AiState.NeedsSetup(needsGemma())
             }
         }
     }
@@ -124,12 +177,12 @@ object LocalAi {
     fun cancelGemma(context: Context) {
         GemmaEngine.cancelDownload(context, gemmaDownloadId)
         gemmaDownloadId = 0
-        _state.value = AiState.NeedsSetup("Gemma 4 needs a one-time download of about 2.6 GB.")
+        _state.value = AiState.NeedsSetup(needsGemma())
     }
 
     fun deleteGemma(context: Context) {
         GemmaEngine.delete(context)
-        _state.value = AiState.NeedsSetup("Gemma 4 needs a one-time download of about 2.6 GB.")
+        _state.value = AiState.NeedsSetup(needsGemma())
     }
 
     fun gemmaImported() {

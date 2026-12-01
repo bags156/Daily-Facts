@@ -1,7 +1,11 @@
 package io.github.bags156.dailyfacts.food
 
 import android.content.Context
+import io.github.bags156.dailyfacts.ai.AiEngine
 import io.github.bags156.dailyfacts.ai.AiTasks
+import io.github.bags156.dailyfacts.ai.AppScope
+import io.github.bags156.dailyfacts.ai.Diag
+import io.github.bags156.dailyfacts.ai.GemmaEngine
 import io.github.bags156.dailyfacts.ai.LocalAi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -40,23 +44,60 @@ data class LookupItem(val parsed: ParsedItem, val candidates: List<DbFood>, val 
     }
 }
 
-data class LookupResult(val items: List<LookupItem>, val usedAi: Boolean, val missing: List<String>)
+data class LookupResult(
+    val items: List<LookupItem>,
+    val usedAi: Boolean,
+    val missing: List<String>,
+    /** Why the AI wasn't used this time (timed out, failed), shown under the result. */
+    val aiNote: String? = null,
+)
 
 object Lookup {
     /**
      * Text to foods: the on-device AI splits it into foods and amounts when it's ready (the plain parser
-     * otherwise), the database search finds candidates, and the AI picks the closest match.
+     * otherwise, or if the AI fails or takes too long), the database search finds candidates, and the AI
+     * picks the closest match. [status] reports what's happening for the screen.
      */
-    suspend fun run(context: android.content.Context, text: String): LookupResult {
+    suspend fun run(context: android.content.Context, text: String, status: (String) -> Unit = {}): LookupResult {
+        status("Searching the food database…")
         val db = Foods.get(context)
-        val aiItems = if (LocalAi.ready) runCatching { AiTasks.parseMeal(context, text) }.getOrNull()?.takeIf { it.isNotEmpty() } else null
+        val label = LocalAi.engine.value.label
+        var aiNote: String? = null
+        var aiItems: List<ParsedItem>? = null
+        if (LocalAi.ready && LocalAi.useForLookups) {
+            val cold = LocalAi.engine.value == AiEngine.Gemma && !GemmaEngine.loaded
+            status(if (cold) "Loading $label into memory. This takes a few seconds the first time…" else "Reading with $label…")
+            val t0 = System.currentTimeMillis()
+            val r = AppScope.within(if (cold) 120_000 else 45_000) { AiTasks.parseMeal(context, text) }
+            val ms = System.currentTimeMillis() - t0
+            when {
+                r == null -> {
+                    aiNote = "$label didn't answer within ${Diag.seconds(if (cold) 120_000 else 45_000)}, so this used the plain database search."
+                    Diag.log("Lookup \"${text.take(40)}\": $label timed out after ${Diag.seconds(ms)}")
+                }
+                r.isFailure -> {
+                    aiNote = "$label couldn't read that (${r.exceptionOrNull()?.message ?: "error"}), so this used the plain database search."
+                    Diag.log("Lookup \"${text.take(40)}\": $label failed after ${Diag.seconds(ms)}: ${r.exceptionOrNull()?.message}")
+                }
+                r.getOrNull().isNullOrEmpty() -> {
+                    aiNote = "$label's answer wasn't usable, so this used the plain database search."
+                    Diag.log("Lookup \"${text.take(40)}\": $label gave no foods (${Diag.seconds(ms)})")
+                }
+                else -> {
+                    aiItems = r.getOrNull()
+                    Diag.log("Lookup \"${text.take(40)}\": $label found ${aiItems!!.size} in ${Diag.seconds(ms)}")
+                }
+            }
+        }
+        status("Matching foods…")
         val parsed = aiItems ?: FoodParser.parse(text)
         val found = parsed.map { p -> p to db.search(p.query, 6, p.unit) }
         var items = found.filter { it.second.isNotEmpty() }.map { LookupItem(it.first, it.second) }
         if (aiItems != null && items.any { it.candidates.size > 1 }) {
-            val picks = runCatching { AiTasks.pickMatches(context, items) }.getOrNull()
+            status("Picking the closest matches with $label…")
+            val picks = AppScope.within(30_000) { AiTasks.pickMatches(context, items) }?.getOrNull()
             if (picks != null) items = items.mapIndexed { i, it -> it.copy(choice = (picks.getOrNull(i) ?: 0).coerceIn(0, it.candidates.lastIndex)) }
         }
-        return LookupResult(items, aiItems != null, found.filter { it.second.isEmpty() }.map { it.first.text })
+        return LookupResult(items, aiItems != null, found.filter { it.second.isEmpty() }.map { it.first.text }, aiNote)
     }
 }

@@ -56,6 +56,11 @@ for mode in light dark; do
   shoot "02-progress-$mode" 6
   scroll_down; shoot "02-progress-$mode-2" 2
   scroll_down; shoot "02-progress-$mode-3" 2
+  launch --es demo 1 --es tab settings
+  shoot "04-settings-$mode" 6
+  scroll_down; shoot "04-settings-$mode-2" 2
+  scroll_down; shoot "04-settings-$mode-3" 2
+  scroll_down; shoot "04-settings-$mode-4" 2
   launch --es demo 1 --es tab plan
   shoot "03-plan-$mode" 6
   scroll_down; shoot "03-plan-$mode-2" 2

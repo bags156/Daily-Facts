@@ -58,6 +58,8 @@ class FoodDb(val foods: List<DbFood>) {
         val c = foods[i].category.lowercase()
         listOf("egg", "poultry", "beef", "pork", "fish", "meat", "chicken", "lamb", "turkey", "sausage").any { it in c }
     }
+    private val skinNotEaten: BooleanArray = BooleanArray(foods.size) { i -> "not eaten" in foods[i].description.lowercase() }
+    private val withoutSauce: BooleanArray = BooleanArray(foods.size) { i -> "without sauce" in foods[i].description.lowercase() }
     private val fruitOrVeg: BooleanArray = BooleanArray(foods.size) { i ->
         val c = foods[i].category.lowercase()
         listOf("fruit", "apple", "banana", "berr", "citrus", "melon", "grape", "peach", "pear").any { it in c }
@@ -119,7 +121,16 @@ class FoodDb(val foods: List<DbFood>) {
             if ("raw" in docTokens[d] && !cooking && "raw" !in qs) {
                 if (rawPenalized[d]) s *= 0.7 else if (fruitOrVeg[d]) s *= 1.1
             }
-            for ((word, factor) in PENALTIES) if (word in docTokens[d] && word !in qs) s *= factor
+            for ((word, factor) in PENALTIES) {
+                if (word == "sauce" && withoutSauce[d]) continue
+                if (word in docTokens[d] && word !in qs) s *= factor
+            }
+            if (withoutSauce[d] && "sauce" !in qs) s *= 1.05
+            // Grilled or baked chicken is usually eaten without the skin; fried and breaded with the coating.
+            val coated = qs.any { it in COATED }
+            if ("skin" !in qs && ("skin" in docTokens[d] || "coating" in docTokens[d])) {
+                s *= if (skinNotEaten[d] != coated) 1.15 else 0.95
+            }
             if (hint != null && f.portions.any { p -> hint in p.label.lowercase() }) s *= 1.3
             d to s
         }.sortedByDescending { it.second }
@@ -157,6 +168,8 @@ class FoodDb(val foods: List<DbFood>) {
         /** Upper-case brand names in SR Legacy ("CHOBANI", "DIGIORNO"). */
         private val BRAND = Regex("""\b[A-Z][A-Z'&]{3,}\b""")
 
+        private val COATED = setOf("fried", "breaded", "coated", "battered", "crispy")
+
         private val COOKING = setOf("cooked", "fried", "baked", "grilled", "roast", "boiled", "steamed", "scrambled", "poached", "broiled", "toast", "sauteed")
 
         /** FNDDS qualifiers that say nothing about which food it is. */
@@ -181,6 +194,7 @@ class FoodDb(val foods: List<DbFood>) {
             "juice" to 0.7, "cider" to 0.6, "nectar" to 0.6, "chip" to 0.8, "pudding" to 0.8, "dried" to 0.85,
             "rum" to 0.4, "vodka" to 0.4, "whiskey" to 0.4, "brandy" to 0.4, "gin" to 0.4, "tequila" to 0.4, "wine" to 0.5,
             "beer" to 0.5, "liqueur" to 0.4, "cocktail" to 0.5, "salad" to 0.8, "sandwich" to 0.85, "casserole" to 0.85,
+            "meatless" to 0.15, "vegetarian" to 0.5, "tender" to 0.85, "nugget" to 0.85, "patty" to 0.85,
         )
 
         private val SYNONYMS = mapOf(
@@ -193,7 +207,8 @@ class FoodDb(val foods: List<DbFood>) {
             "burger" to listOf("hamburger"), "mac" to listOf("mac", "macaroni"), "yoghurt" to listOf("yogurt"), "donut" to listOf("doughnut"),
             "ketchup" to listOf("ketchup", "catsup"), "bbq" to listOf("barbecue"), "veggie" to listOf("vegetable"), "veggy" to listOf("vegetable"),
             "steak" to listOf("beef", "steak"), "hotdog" to listOf("frankfurter"), "fry" to listOf("french", "fry"),
-            "omelette" to listOf("omelet"), "taters" to listOf("potato"), "spuds" to listOf("potato"), "nugget" to listOf("nugget", "chicken"),
+            "omelette" to listOf("omelet"), "breaded" to listOf("breaded", "coated"), "battered" to listOf("coated"),
+            "crispy" to listOf("coated", "fried"), "taters" to listOf("potato"), "spuds" to listOf("potato"), "nugget" to listOf("nugget", "chicken"),
         )
 
         fun expand(ts: List<String>): List<String> = ts.flatMap { SYNONYMS[it] ?: listOf(it) }

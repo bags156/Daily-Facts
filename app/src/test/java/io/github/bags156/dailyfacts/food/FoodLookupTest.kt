@@ -82,4 +82,17 @@ class FoodLookupTest {
         val coke = lookup("coke").single().second
         assertEquals(372.0, coke.grams, 1.0)
     }
+
+    @Test
+    fun cookingMethodPicksTheRightChicken() {
+        if (db == null) return
+        val fried = lookup("fried chicken").single().first
+        assertTrue(fried, "meatless" !in fried.lowercase() && "fried" in fried.lowercase())
+        assertTrue("meatless" !in lookup("chicken").single().first.lowercase())
+        assertEquals("Chicken breast, grilled without sauce, skin not eaten", lookup("grilled chicken breast").single().first)
+        val breaded = lookup("breaded chicken breast").single()
+        assertTrue(breaded.first, "coated" in breaded.first.lowercase() || "breaded" in breaded.first.lowercase())
+        assertTrue(breaded.second.grams > 80)
+        assertEquals("Coffee, NS as to type", lookup("drip coffee").single().first)
+    }
 }

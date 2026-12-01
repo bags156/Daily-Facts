@@ -15,20 +15,22 @@ This is the phone version of the Daily Facts web page. It keeps its own log on t
 
 ## On-device AI
 
-Chosen under **Plan → On-device AI**:
+Chosen under **Settings → On-device AI**:
 
-- **Gemini Nano (default):** Google's on-device model, kept by Android's AICore service and reached through ML Kit's Prompt API. Nothing to download into the app. Supported on the OnePlus 15. It isn't available with an unlocked bootloader or with AICore disabled.
-- **Gemma 4:** Gemma 4 E2B (Apache 2.0), run inside the app by LiteRT-LM on the GPU (CPU fallback). A one-time ~2.6 GB download from Hugging Face (`litert-community/gemma-4-E2B-it-litert-lm`), or **Choose file** if you already have `gemma-4-E2B-it.litertlm`.
+- **Gemini Nano (default):** Google's on-device model, kept by Android's AICore service and reached through ML Kit's Prompt API. Nothing to download into the app. Supported on the OnePlus 15. It isn't available with an unlocked bootloader or with AICore disabled. Choose **Full** (better answers) or **Fast**, and **Stable** or **Preview** (Google's newest, when offered).
+- **Gemma 4:** Google's open model (Apache 2.0), run inside the app by LiteRT-LM. Choose **E2B** (2.6 GB, faster) or **E4B** (3.7 GB, smarter), and **GPU** or **CPU**. A one-time download from Hugging Face (`litert-community/gemma-4-E2B-it-litert-lm` / `gemma-4-E4B-it-litert-lm`), or **Choose file** if you already have the `.litertlm` file. If Gemma ever closes the app while loading or answering on the GPU, the next start switches it to the CPU and says so.
 - **Off:** food lookups use the plain database search; findings still update.
+
+Also in Settings: whether the model reads food descriptions (off = plain search, quicker), a **Test** button that times a sample answer, and a log of recent AI activity (load times, timeouts, crashes) for troubleshooting on the phone. A lookup never waits forever: if the model doesn't answer in time, it falls back to the plain search and says why.
 
 The model reads text and writes words. Nutrient numbers always come from the database, and the health findings come from fixed rules, so a model mistake can't change your totals. It's prompted not to diagnose, not to suggest supplement doses, and never to suggest eating under the calorie floor.
 
 ## Data and privacy
 
 - Food data: USDA FoodData Central, public domain. FNDDS survey foods (as eaten, with household portions) and SR Legacy (ingredients): 13,224 foods with 22 nutrients each. Rebuilt by **Actions → Build food data** (`scripts/build_foods.py`).
-- Your log is one JSON file in the app's private storage. Android backup is off for it (health data), so use **Plan → Your data → Export** now and then.
+- Your log is one JSON file in the app's private storage. Android backup is off for it (health data), so use **Settings → Your data → Export** now and then.
 - Health Connect: reads steps and, if you turn it on, sleep. Writes nothing.
-- The internet is used only for barcode lookups (the barcode number goes to Open Food Facts; nothing else) and the optional Gemma download.
+- The internet is used only for barcode lookups (the barcode number goes to Open Food Facts; nothing else; can be turned off in Settings) and the optional Gemma download.
 
 ## Install
 
@@ -42,7 +44,7 @@ Releases are signed with the public key in `signing/`, so each one installs over
 
 ## Import from the web version
 
-On the web page, go to **Plan → Copy all data as JSON**. In the app, go to **Plan → Your data**, paste it and tap **Import pasted data**. Days you've already logged on the phone are kept; days, weigh-ins and the plan you don't have yet are added. **Import file** reads a file exported from either version.
+On the web page, go to **Plan → Copy all data as JSON**. In the app, go to **Settings → Your data**, paste it and tap **Import pasted data**. Days you've already logged on the phone are kept; days, weigh-ins and the plan you don't have yet are added. **Import file** reads a file exported from either version.
 
 ## Checking the UI without a phone
 
