@@ -2,11 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Only for the optional Claude features, and only when you tap them. -->
+    <!-- Only for barcode lookups (sends the barcode number to Open Food Facts) and the optional Gemma download. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Health Connect: read daily steps. Nothing is written. -->
+    <!-- Health Connect: read daily steps and, if you turn it on, sleep. Nothing is written. -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -23,6 +24,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.DailyFacts"
         tools:targetApi="s">
+
+        <!-- Gemma 4 on the GPU (LiteRT-LM) -->
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
+        <!-- Ask Google Play services to fetch the barcode scanner UI at install time -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
 
         <activity
             android:name=".MainActivity"

@@ -25,6 +25,10 @@ android {
         targetSdk = 36
         versionCode = versionCodeOf(appVersion)
         versionName = appVersion
+        ndk {
+            // Phones are 64-bit ARM; the screenshot workflow adds x86_64 for the emulator with -Pabis=arm64-v8a,x86_64.
+            abiFilters += ((project.findProperty("abis") as String?)?.split(",") ?: listOf("arm64-v8a"))
+        }
     }
 
     // The signing key is deliberately public and committed (signing/README.md explains the
@@ -58,6 +62,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = false
+        }
     }
 
     lint {
@@ -94,6 +104,13 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.1")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.health.connect:connect-client:1.1.0")
+
+    // On-device AI: Gemini Nano through Android's AICore (default), or Gemma 4 run in-app by LiteRT-LM.
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.0")
+
+    // Barcode scanning: Google's scanner UI, no camera permission needed.
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     testImplementation("junit:junit:4.13.2")

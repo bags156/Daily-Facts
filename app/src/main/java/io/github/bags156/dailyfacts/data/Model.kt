@@ -85,19 +85,48 @@ data class Food(
     val protein: Int,
     val meal: String,
     val est: Boolean = false,
+    /** Grams eaten, when known. */
+    val grams: Double? = null,
+    /** The portion as eaten, e.g. "1 cup" or "2 large". */
+    val portion: String? = null,
+    /** USDA FoodData Central id when the food came from the database. */
+    val fdcId: Int? = null,
+    /** Nutrients for this portion, keyed as in [NUTRIENTS]. Empty for foods typed in by calories. */
+    val nutrients: Map<String, Double> = emptyMap(),
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("i", id).put("n", name).put("k", kcal).put("p", protein).put("m", meal).put("e", if (est) 1 else 0)
+        .apply {
+            grams?.let { put("g", Math.round(it * 10) / 10.0) }
+            portion?.let { put("pt", it) }
+            fdcId?.let { put("src", it) }
+            if (nutrients.isNotEmpty()) {
+                put("nu", JSONObject().apply { nutrients.forEach { (k, v) -> put(k, Math.round(v * 1000) / 1000.0) } })
+            }
+        }
 
     companion object {
-        fun fromJson(o: JSONObject) = Food(
-            id = o.optString("i").ifBlank { newId() },
-            name = o.optString("n").take(120),
-            kcal = o.optDouble("k", 0.0).roundToInt().coerceIn(0, 10000),
-            protein = o.optDouble("p", 0.0).roundToInt().coerceIn(0, 1000),
-            meal = o.optString("m").let { if (it in MEALS) it else "Snacks" },
-            est = o.flag("e"),
-        )
+        fun fromJson(o: JSONObject): Food {
+            val nu = o.optJSONObject("nu")
+            val nutrients = if (nu == null) emptyMap() else buildMap {
+                for (k in nu.keys()) {
+                    val v = nu.optDouble(k, Double.NaN)
+                    if (k in NUTRIENT_BY_KEY && !v.isNaN() && v >= 0) put(k, v)
+                }
+            }
+            return Food(
+                id = o.optString("i").ifBlank { newId() },
+                name = o.optString("n").take(120),
+                kcal = o.optDouble("k", 0.0).roundToInt().coerceIn(0, 10000),
+                protein = o.optDouble("p", 0.0).roundToInt().coerceIn(0, 1000),
+                meal = o.optString("m").let { if (it in MEALS) it else "Snacks" },
+                est = o.flag("e"),
+                grams = o.optDouble("g", Double.NaN).takeIf { !it.isNaN() && it > 0 },
+                portion = o.optString("pt").takeIf { it.isNotBlank() }?.take(80),
+                fdcId = o.optInt("src", 0).takeIf { it > 0 },
+                nutrients = nutrients,
+            )
+        }
     }
 }
 
@@ -121,16 +150,19 @@ data class Day(
     val steps: Int = 0,
     /** True once steps were typed in by hand; Health Connect then leaves the day alone. */
     val stepsManual: Boolean = false,
+    /** Minutes asleep the night before (from Health Connect), 0 when unknown. */
+    val sleepMin: Int = 0,
 ) {
     val eaten: Int get() = food.sumOf { it.kcal }
     val protein: Int get() = food.sumOf { it.protein }
     val burned: Int get() = workouts.sumOf { it.kcal }
-    val isEmpty: Boolean get() = food.isEmpty() && workouts.isEmpty() && water == 0 && steps == 0
+    val isEmpty: Boolean get() = food.isEmpty() && workouts.isEmpty() && water == 0 && steps == 0 && sleepMin == 0
 
     fun toJson(): JSONObject = JSONObject()
         .put("f", JSONArray().apply { food.forEach { put(it.toJson()) } })
         .put("a", JSONArray().apply { workouts.forEach { put(it.toJson()) } })
         .put("w", water).put("s", steps).put("sm", stepsManual)
+        .apply { if (sleepMin > 0) put("sl", sleepMin) }
 
     companion object {
         fun fromJson(o: JSONObject): Day {
@@ -143,6 +175,7 @@ data class Day(
                 water = o.optDouble("w", 0.0).roundToInt().coerceIn(0, 1000),
                 steps = o.optDouble("s", 0.0).roundToInt().coerceIn(0, 200000),
                 stepsManual = o.flag("sm"),
+                sleepMin = o.optInt("sl", 0).coerceIn(0, 24 * 60),
             )
         }
     }

@@ -3,7 +3,7 @@ package io.github.bags156.dailyfacts.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.util.AtomicFile
-import io.github.bags156.dailyfacts.claude.Secrets
+import io.github.bags156.dailyfacts.health.SleepSource
 import io.github.bags156.dailyfacts.health.StepsSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,14 +19,14 @@ import java.io.File
 import java.time.LocalDate
 
 data class Settings(
-    val hasClaudeKey: Boolean = false,
     val stepsSync: Boolean = false,
+    val sleepSync: Boolean = false,
     val lastStepsSync: Long = 0,
 )
 
 /**
  * The whole log lives in one JSON file in the app's private storage, written atomically after
- * every change. Nothing leaves the phone except what you send to Claude (if you add a key).
+ * every change. Nothing in it leaves the phone.
  */
 object Repository {
     private lateinit var file: File
@@ -50,15 +50,20 @@ object Repository {
         _data.value = runCatching { AppData.parse(AtomicFile(file).readFully().toString(Charsets.UTF_8)) }
             .getOrDefault(AppData())
         _settings.value = Settings(
-            hasClaudeKey = prefs.contains(KEY_CLAUDE),
             stepsSync = prefs.getBoolean(KEY_STEPS, false),
+            sleepSync = prefs.getBoolean(KEY_SLEEP, false),
             lastStepsSync = prefs.getLong(KEY_LAST_STEPS, 0),
         )
+        // 0.1.x kept an optional Claude API key; the AI is on the phone now, so forget it.
+        if (prefs.contains("claudeKey")) {
+            prefs.edit().remove("claudeKey").apply()
+            runCatching { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("dailyfacts-claude") }
+        }
     }
 
-    fun enterDemo() {
+    fun enterDemo(data: AppData = Demo.build()) {
         demo = true
-        _data.value = Demo.build()
+        _data.value = data
     }
 
     private fun update(f: (AppData) -> AppData) {
@@ -171,6 +176,24 @@ object Repository {
         _settings.update { it.copy(stepsSync = on) }
     }
 
+    fun setSleepSync(on: Boolean) {
+        prefs.edit().putBoolean(KEY_SLEEP, on).apply()
+        _settings.update { it.copy(sleepSync = on) }
+    }
+
+    /** Pulls the last two weeks of sleep into the days you woke up. Null when off, not allowed, or failed. */
+    suspend fun syncSleep(context: Context): Int? {
+        if (demo || !_settings.value.sleepSync) return null
+        if (!SleepSource.granted(context)) return null
+        val nights = runCatching { SleepSource.minutesByDay(context, 15) }.getOrNull() ?: return null
+        update { d ->
+            var x = d
+            for ((date, min) in nights) if (x.day(date).sleepMin != min) x = x.withDay(date) { it.copy(sleepMin = min) }
+            x
+        }
+        return nights[LocalDate.now().toString()]
+    }
+
     /**
      * Pulls daily step totals for the last five weeks into days you haven't typed steps into.
      * Returns today's total, or null when sync is off, not allowed, or failed.
@@ -196,17 +219,7 @@ object Repository {
         return totals[LocalDate.now().toString()] ?: 0
     }
 
-    /* ---------- Claude key ---------- */
-
-    fun claudeKey(): String? = prefs.getString(KEY_CLAUDE, null)?.let { Secrets.decrypt(it) }
-
-    fun setClaudeKey(key: String?) {
-        if (key.isNullOrBlank()) prefs.edit().remove(KEY_CLAUDE).apply()
-        else prefs.edit().putString(KEY_CLAUDE, Secrets.encrypt(key.trim())).apply()
-        _settings.update { it.copy(hasClaudeKey = !key.isNullOrBlank()) }
-    }
-
-    private const val KEY_CLAUDE = "claudeKey"
+    private const val KEY_SLEEP = "sleepSync"
     private const val KEY_STEPS = "stepsSync"
     private const val KEY_LAST_STEPS = "lastStepsSync"
 }

@@ -10,7 +10,12 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
+import io.github.bags156.dailyfacts.ai.DemoAi
+import io.github.bags156.dailyfacts.ai.LocalAi
+import io.github.bags156.dailyfacts.data.Demo
 import io.github.bags156.dailyfacts.data.Repository
+import io.github.bags156.dailyfacts.food.DemoFoods
+import io.github.bags156.dailyfacts.food.Foods
 import io.github.bags156.dailyfacts.ui.AppRoot
 import io.github.bags156.dailyfacts.ui.DailyTheme
 import io.github.bags156.dailyfacts.ui.LocalInk
@@ -32,16 +37,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Debug builds only (scripts/screenshots.sh): `--es demo 1` loads sample data, `--es tab progress` picks a tab. */
+    /**
+     * Debug builds only (scripts/screenshots.sh): `--es demo 1` loads sample data with database nutrients and
+     * a stand-in for the AI (the emulator has no Gemini Nano), `--es tab health` picks a tab.
+     */
     private fun applyDebugExtras() {
         val i = intent ?: return
-        if (i.getStringExtra("demo") != null) Repository.enterDemo()
+        if (i.getStringExtra("demo") != null) {
+            Repository.enterDemo()
+            LocalAi.fake = { prompt -> DemoAi.answer(prompt) }
+            lifecycleScope.launch {
+                runCatching { Repository.enterDemo(DemoFoods.enrich(Demo.build(), Foods.get(this@MainActivity))) }
+            }
+        }
         i.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { Nav.tab = it } }
     }
 
     override fun onResume() {
         super.onResume()
         Nav.rollToday()
-        lifecycleScope.launch { Repository.syncSteps(this@MainActivity) }
+        lifecycleScope.launch {
+            LocalAi.refresh(this@MainActivity)
+            Repository.syncSteps(this@MainActivity)
+            Repository.syncSleep(this@MainActivity)
+        }
     }
 }

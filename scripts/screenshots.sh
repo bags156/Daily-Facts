@@ -46,6 +46,12 @@ for mode in light dark; do
   scroll_down; shoot "01-today-$mode-3" 2
   scroll_down; shoot "01-today-$mode-4" 2
   scroll_down; shoot "01-today-$mode-5" 2
+  launch --es demo 1 --es tab health
+  shoot "05-health-$mode" 8
+  scroll_down; shoot "05-health-$mode-2" 2
+  scroll_down; shoot "05-health-$mode-3" 2
+  scroll_down; shoot "05-health-$mode-4" 2
+  scroll_down; shoot "05-health-$mode-5" 2
   launch --es demo 1 --es tab progress
   shoot "02-progress-$mode" 6
   scroll_down; shoot "02-progress-$mode-2" 2

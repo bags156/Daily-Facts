@@ -1,0 +1,85 @@
+package io.github.bags156.dailyfacts.food
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class FoodLookupTest {
+    private val db: FoodDb? by lazy {
+        listOf("src/main/assets/foods.tsv.gz", "app/src/main/assets/foods.tsv.gz", "/home/claude/daily-facts/app/src/main/assets/foods.tsv.gz")
+            .map { File(it) }.firstOrNull { it.exists() }?.inputStream()?.let { FoodDb.load(it) }
+    }
+
+    private fun lookup(text: String): List<Pair<String, Resolved>> {
+        val d = db ?: return emptyList()
+        return FoodParser.parse(text).map { item ->
+            val f = d.search(item.query, 1, item.unit).first()
+            f.description to FoodParser.resolve(f, item)
+        }
+    }
+
+    @Test
+    fun parsesAmountsUnitsAndLists() {
+        val items = FoodParser.parse("2 large eggs, 1 1/2 cups white rice and a banana")
+        assertEquals(listOf("eggs", "white rice", "banana"), items.map { it.query })
+        assertEquals(2.0, items[0].amount!!, 1e-9)
+        assertEquals("large", items[0].unit)
+        assertEquals(1.5, items[1].amount!!, 1e-9)
+        assertEquals("cup", items[1].unit)
+        assertEquals(1.0, items[2].amount!!, 1e-9)
+    }
+
+    @Test
+    fun keepsDishNamesWithAndTogether() {
+        assertEquals(listOf("mac and cheese", "milk"), FoodParser.parse("mac and cheese and milk").map { it.query })
+    }
+
+    @Test
+    fun readsWeightsAnywhere() {
+        val it = FoodParser.parseOne("grilled chicken breast 6 oz")!!
+        assertEquals("grilled chicken breast", it.query)
+        assertEquals(170.1, it.grams!!, 0.1)
+        assertNull(FoodParser.parseOne("   "))
+    }
+
+    @Test
+    fun leadingAmounts() {
+        assertEquals(0.5, leadingAmount("1/2 cup")!!, 1e-9)
+        assertEquals(1.5, leadingAmount("1 1/2 cups")!!, 1e-9)
+        assertEquals(1.0, leadingAmount("1 5.3 oz container")!!, 1e-9)
+        assertNull(leadingAmount("Quantity not specified"))
+    }
+
+    @Test
+    fun findsEverydayFoods() {
+        if (db == null) return
+        assertTrue(db!!.foods.size > 12000)
+        val expected = mapOf(
+            "a banana" to "Banana, raw",
+            "coke" to "Soft drink, cola",
+            "apple" to "Apple, raw",
+            "big mac" to "Big Mac (McDonalds)",
+            "chicken burrito bowl" to "Burrito bowl, chicken",
+            "large latte" to "Coffee, Latte",
+        )
+        for ((text, desc) in expected) assertEquals(text, desc, lookup(text).single().first)
+    }
+
+    @Test
+    fun portionsComeOutRealistic() {
+        if (db == null) return
+        val eggs = lookup("2 eggs").single().second
+        assertEquals(100.0, eggs.grams, 15.0)
+        val latte = lookup("large latte").single().second
+        assertEquals(600.0, latte.grams, 1.0)
+        val pizza = lookup("2 slices pepperoni pizza").single().second
+        assertTrue(pizza.grams in 160.0..320.0)
+        assertEquals("2 slices", pizza.label)
+        val rice = lookup("1 cup white rice").single().second
+        assertEquals(158.0, rice.grams, 20.0)
+        val coke = lookup("coke").single().second
+        assertEquals(372.0, coke.grams, 1.0)
+    }
+}

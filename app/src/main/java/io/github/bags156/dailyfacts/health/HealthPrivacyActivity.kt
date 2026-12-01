@@ -31,11 +31,11 @@ class HealthPrivacyActivity : ComponentActivity() {
                     Column(Modifier.safeDrawingPadding().padding(24.dp).verticalScroll(rememberScrollState())) {
                         Text("How Daily Facts uses health data", fontSize = 28.sp, fontWeight = FontWeight.Black, lineHeight = 32.sp)
                         Text(
-                            "\nDaily Facts only READS your daily step totals from Health Connect, so the step row on " +
-                                "your day fills itself in. It writes nothing to Health Connect.\n\n" +
-                                "Your log stays in this app's private storage on this phone. The app has no account, " +
-                                "no cloud service and no analytics. Steps are never sent anywhere, including to Claude, " +
-                                "except as part of a check-in you ask for.\n\n" +
+                            "\nDaily Facts only READS from Health Connect: your daily step totals, so the step row on " +
+                                "your day fills itself in, and, if you turn it on, your nightly sleep, so the Health tab can " +
+                                "notice short nights. It writes nothing to Health Connect.\n\n" +
+                                "Everything stays in this app's private storage on this phone. The app has no account, " +
+                                "no cloud service and no analytics, and its AI runs on the phone.\n\n" +
                                 "You can remove access at any time in Health Connect.",
                             fontSize = 17.sp,
                             lineHeight = 25.sp,

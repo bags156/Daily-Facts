@@ -30,7 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalDate
 
-enum class Tab(val label: String) { Today("Today"), Progress("Progress"), Plan("Plan") }
+enum class Tab(val label: String) { Today("Today"), Health("Health"), Progress("Progress"), Plan("Plan") }
 
 /** Which tab and day are showing. Kept outside composition so it survives rotation. */
 object Nav {
@@ -67,6 +67,7 @@ fun AppRoot() {
             Box(Modifier.weight(1f)) {
                 when (tab) {
                     Tab.Today -> TodayScreen(data)
+                    Tab.Health -> HealthScreen(data)
                     Tab.Progress -> ProgressScreen(data)
                     Tab.Plan -> PlanScreen(data)
                 }
@@ -90,7 +91,7 @@ private fun TabBar(current: Tab, locked: Boolean) {
                             Nav.tab = t
                             if (t == Tab.Today) Nav.rollToday()
                         }
-                        .padding(end = 20.dp),
+                        .padding(end = 18.dp),
                 ) {
                     Text(
                         t.label,

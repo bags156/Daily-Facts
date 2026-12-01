@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -56,21 +54,23 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
-import io.github.bags156.dailyfacts.claude.Claude
-import io.github.bags156.dailyfacts.claude.ClaudeTasks
-import io.github.bags156.dailyfacts.claude.EstimateItem
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import io.github.bags156.dailyfacts.ai.AiState
+import io.github.bags156.dailyfacts.ai.LocalAi
 import io.github.bags156.dailyfacts.data.ACTIVITIES
 import io.github.bags156.dailyfacts.data.AppData
 import io.github.bags156.dailyfacts.data.Day
 import io.github.bags156.dailyfacts.data.Food
 import io.github.bags156.dailyfacts.data.MEALS
+import io.github.bags156.dailyfacts.data.NUTRIENT_BY_KEY
 import io.github.bags156.dailyfacts.data.Plan
 import io.github.bags156.dailyfacts.data.Profile
 import io.github.bags156.dailyfacts.data.Repository
@@ -78,10 +78,20 @@ import io.github.bags156.dailyfacts.data.Settings
 import io.github.bags156.dailyfacts.data.Workout
 import io.github.bags156.dailyfacts.data.autoMeal
 import io.github.bags156.dailyfacts.data.exerciseKcal
+import io.github.bags156.dailyfacts.data.formatAmount
 import io.github.bags156.dailyfacts.data.newId
+import io.github.bags156.dailyfacts.data.nutrientTotals
+import io.github.bags156.dailyfacts.data.percentOf
 import io.github.bags156.dailyfacts.data.plan
 import io.github.bags156.dailyfacts.data.recentFoods
+import io.github.bags156.dailyfacts.data.targets
 import io.github.bags156.dailyfacts.data.trend
+import io.github.bags156.dailyfacts.food.BarcodeResult
+import io.github.bags156.dailyfacts.food.Barcodes
+import io.github.bags156.dailyfacts.food.Lookup
+import io.github.bags156.dailyfacts.food.LookupItem
+import io.github.bags156.dailyfacts.food.LookupResult
+import io.github.bags156.dailyfacts.food.Product
 import io.github.bags156.dailyfacts.health.StepsSource
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -89,6 +99,7 @@ import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 @Composable
 fun TodayScreen(data: AppData) {
@@ -106,11 +117,10 @@ fun TodayScreen(data: AppData) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
     ) {
         item { DayLabel(p, pl, day, date, weight) }
-        item { FoodPanel(key, day, data, settings.hasClaudeKey) }
+        item { FoodPanel(key, day, data) }
         item { WaterPanel(key, day, p) }
         item { StepsPanel(key, day, p, settings) }
         item { ActivityPanel(key, day, pl.kg) }
-        if (settings.hasClaudeKey) item { CheckInPanel(data, date) }
     }
 }
 
@@ -121,6 +131,10 @@ private fun DayLabel(p: Profile, pl: Plan, day: Day, date: LocalDate, weight: Do
     val c = LocalInk.current
     val avail = pl.budget + day.burned
     val left = avail - day.eaten
+    val totals = nutrientTotals(day.food)
+    val tg = targets(p, pl)
+    fun amt(k: String) = formatAmount(totals[k], NUTRIENT_BY_KEY.getValue(k).unit).replace(" g", "g").replace(" mg", "mg").replace(" µg", "µg")
+    fun pc(k: String) = percentOf(totals[k], tg[k])?.let { "$it%" } ?: ""
     Column(Modifier.fillMaxWidth().border(1.5.dp, c.ink).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text("Daily Facts", fontSize = 44.sp, fontWeight = FontWeight.Black, lineHeight = 46.sp, letterSpacing = (-0.5).sp)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -156,17 +170,32 @@ private fun DayLabel(p: Profile, pl: Plan, day: Day, date: LocalDate, weight: Do
         Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.End) {
             Text("% Daily goal", fontSize = 13.sp, fontWeight = FontWeight.Black)
         }
-        LabelRow(boldThen("Protein", "  ${fmt(day.protein)} of ${pl.proteinG} g"), pct(day.protein, pl.proteinG), rightBold = true)
-        LabelRow(boldThen("Water", "  ${fmt(day.water)} of ${p.water} oz"), pct(day.water, p.water), rightBold = true)
+        LabelRow(boldThen("Total Fat", " ${amt("fat")}"), pc("fat"), rightBold = true)
+        LabelRow(boldThen("", "Saturated Fat ${amt("sat")}"), pc("sat"), rightBold = true, indent = true)
+        LabelRow(boldThen("Sodium", " ${amt("na")}"), pc("na"), rightBold = true)
+        LabelRow(boldThen("Total Carbohydrate", " ${amt("carb")}"), pc("carb"), rightBold = true)
+        LabelRow(boldThen("", "Dietary Fiber ${amt("fib")}"), pc("fib"), rightBold = true, indent = true)
+        LabelRow(boldThen("", "Total Sugars ${amt("sug")}"), "", indent = true)
+        LabelRow(boldThen("Protein", " ${fmt(day.protein)}g of ${pl.proteinG}g"), pct(day.protein, pl.proteinG), rightBold = true)
+        Rule(10.dp)
+        LabelRow(boldThen("", "Vitamin D ${amt("vD")}"), pc("vD"), topRule = false)
+        LabelRow(boldThen("", "Calcium ${amt("ca")}"), pc("ca"))
+        LabelRow(boldThen("", "Iron ${amt("fe")}"), pc("fe"))
+        LabelRow(boldThen("", "Potassium ${amt("k")}"), pc("k"))
+        Rule(5.dp)
+        LabelRow(boldThen("Water", "  ${fmt(day.water)} of ${p.water} oz"), pct(day.water, p.water), rightBold = true, topRule = false)
         LabelRow(boldThen("Steps", "  ${fmt(day.steps)} of ${fmt(p.steps)}"), pct(day.steps, p.steps), rightBold = true)
         Rule(5.dp)
+        val coverage = if (day.food.isNotEmpty() && totals.coverage < 0.99) {
+            "Fat, carbs, vitamins and minerals count only foods you looked up or scanned (${(totals.coverage * 100).roundToInt()}% of today's calories). "
+        } else ""
         Fine(
-            if (pl.held) {
-                "Budget held at ${fmt(pl.floor)}, the usual floor without medical supervision. Workouts you log add their extra burn."
+            coverage + if (pl.held) {
+                "Budget held at ${fmt(pl.floor)}, the usual floor without medical supervision. Workouts you log add their extra burn. All vitamins and minerals are on the Health tab."
             } else {
                 "Budget is ${fmt(pl.maintenance)} desk-job maintenance minus ${fmt(pl.deficit)} for about " +
-                    "${paceText(pl.paceLb)} a week, at a ${f1(weight)} lb trend weight. It drops as you do. " +
-                    "Workouts you log add their extra burn."
+                    "${paceText(pl.paceLb)} a week, at a ${f1(weight)} lb trend weight. Workouts you log add their extra burn. " +
+                    "All vitamins and minerals are on the Health tab."
             },
             Modifier.padding(top = 8.dp, bottom = 4.dp),
         )
@@ -211,124 +240,145 @@ private fun CalorieBar(day: Day, avail: Int) {
     Text(legend, fontSize = 13.sp, color = c.mute, lineHeight = 18.sp, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
 }
 
-/* ---------- food ---------- */
-
-private data class EstRow(val name: String, val kcal: String, val protein: Int)
+/* ---------- logging food ---------- */
 
 @Composable
-private fun FoodPanel(date: String, day: Day, data: AppData, hasClaude: Boolean) {
+private fun FoodPanel(date: String, day: Day, data: AppData) {
     val c = LocalInk.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var name by rememberSaveable { mutableStateOf("") }
-    var kcal by rememberSaveable { mutableStateOf("") }
-    var prot by rememberSaveable { mutableStateOf("") }
+    val aiState by LocalAi.state.collectAsState()
+    val aiEngine by LocalAi.engine.collectAsState()
+    var text by rememberSaveable { mutableStateOf("") }
     var meal by rememberSaveable { mutableStateOf(LocalTime.now().let { autoMeal(it.hour, it.minute) }) }
-    var est by remember { mutableStateOf<List<EstRow>?>(null) }
-    var estNote by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<LookupResult?>(null) }
+    var scanned by remember { mutableStateOf<Product?>(null) }
+    var unknownCode by remember { mutableStateOf<String?>(null) }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var typedCode by rememberSaveable { mutableStateOf("") }
     val recents = remember(data.days) { recentFoods(data.days) }
 
-    fun runEstimate() {
-        val text = name.trim()
-        if (text.isEmpty() || busy) return
-        busy = true
+    fun lookUp() {
+        val t = text.trim()
+        if (t.isEmpty() || busy != null) return
+        busy = if (aiState is AiState.Ready) "Reading with ${aiEngine.label}…" else "Searching the food database…"
         error = null
+        scanned = null
+        unknownCode = null
         scope.launch {
-            runCatching { ClaudeTasks.estimate(text) }
-                .onSuccess { e ->
-                    est = e.items.map { EstRow(it.name, it.kcal.toString(), it.protein) }
-                    estNote = e.note
-                }
-                .onFailure {
-                    est = null
-                    error = if (it.message == "no estimate") {
-                        "Couldn't estimate that. Try describing the portion, or type the calories."
-                    } else {
-                        Claude.friendly(it)
+            runCatching { Lookup.run(context, t) }
+                .onSuccess { r ->
+                    result = r.takeIf { it.items.isNotEmpty() }
+                    error = when {
+                        r.items.isEmpty() -> "Nothing in the food database matched. Try simpler words (\"turkey sandwich\"), or type the calories yourself."
+                        r.missing.isNotEmpty() -> "Couldn't find: ${r.missing.joinToString(", ")}."
+                        else -> null
                     }
                 }
-            busy = false
+                .onFailure { error = "Lookup failed: ${it.message}" }
+            busy = null
         }
     }
 
-    fun add() {
-        val n = name.trim()
-        val k = kcal.toIntOrNull()
-        when {
-            n.isEmpty() -> error = "Type what you ate first."
-            k == null || k !in 0..5000 -> {
-                if (hasClaude) runEstimate() else error = "Enter the calories, or add a Claude key under Plan to estimate them."
+    fun handleCode(raw: String) {
+        busy = "Looking up barcode…"
+        error = null
+        result = null
+        unknownCode = null
+        scope.launch {
+            when (val r = Barcodes.lookup(raw)) {
+                is BarcodeResult.Found -> scanned = r.product
+                is BarcodeResult.NotFound -> {
+                    unknownCode = r.barcode
+                    error = "Barcode ${r.barcode} isn't in Open Food Facts yet. Enter it from the label once and it'll scan next time."
+                }
+                is BarcodeResult.NoNutrition -> {
+                    unknownCode = r.barcode
+                    error = "${r.name.ifBlank { "That product" }} has no nutrition facts in Open Food Facts. Enter them from the label once and it'll scan next time."
+                }
+                is BarcodeResult.Offline -> {
+                    unknownCode = r.barcode
+                    error = "No connection to look up barcode ${r.barcode}. You can enter it from the label."
+                }
             }
-            else -> {
-                Repository.addFood(date, listOf(Food(newId(), n.take(120), k, prot.toIntOrNull()?.coerceIn(0, 300) ?: 0, meal)))
-                name = ""
-                kcal = ""
-                prot = ""
-                error = null
-            }
+            busy = null
         }
+    }
+
+    fun scan() {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8)
+            .enableAutoZoom()
+            .build()
+        runCatching {
+            GmsBarcodeScanning.getClient(context, options).startScan()
+                .addOnSuccessListener { b -> b.rawValue?.let { handleCode(it) } }
+                .addOnFailureListener { e -> error = "The scanner couldn't start (${e.message}). Type the barcode digits below instead." }
+        }.onFailure { error = "The scanner isn't available on this phone. Type the barcode digits below instead." }
     }
 
     Panel("Log food") {
         Field(
-            name, { name = it.take(160) }, "What did you eat?", Modifier.fillMaxWidth(),
-            placeholder = "2 eggs, toast with butter, coffee", imeAction = ImeAction.Next,
+            text, { text = it.take(200) }, "What did you eat?", Modifier.fillMaxWidth(),
+            placeholder = "2 eggs, toast with butter, coffee", imeAction = ImeAction.Search, onDone = { lookUp() },
         )
-        SpacedRow(Modifier.padding(top = 8.dp)) {
-            Field(kcal, { v -> kcal = v.filter { it.isDigit() }.take(4) }, "Calories", Modifier.weight(1f), number = true, imeAction = ImeAction.Next)
-            Field(prot, { v -> prot = v.filter { it.isDigit() }.take(3) }, "Protein, g", Modifier.weight(1f), number = true, onDone = { add() })
-        }
         Choices(MEALS, MEALS.indexOf(meal), { meal = MEALS[it] }, Modifier.padding(top = 10.dp))
         SpacedRow(Modifier.padding(top = 10.dp)) {
-            InkButton("Add", onClick = { add() })
-            if (hasClaude) InkButton(if (busy) "Estimating…" else "Estimate with Claude", onClick = { runEstimate() }, ghost = true, enabled = !busy)
+            InkButton("Look up", onClick = { lookUp() }, enabled = busy == null)
+            InkButton("Scan barcode", onClick = { scan() }, ghost = true, enabled = busy == null)
         }
-        error?.let { Text(it, color = c.cal, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
+        val engineNote = when (aiState) {
+            is AiState.Ready -> "${aiEngine.label} reads what you type on the phone; numbers come from the USDA food database."
+            is AiState.Off -> "Matching words against the USDA food database. Turn on on-device AI under Plan for better matching."
+            else -> "On-device AI isn't ready, so this matches words against the USDA food database. See Plan."
+        }
+        Fine(busy ?: engineNote, Modifier.padding(top = 8.dp))
+        error?.let { Text(it, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
 
-        est?.let { rows ->
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.5.dp, c.ink).background(c.soft).padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Claude's estimate", fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-                    Text("${fmt(rows.sumOf { it.kcal.toIntOrNull() ?: 0 })} cal · ${fmt(rows.sumOf { it.protein })} g", fontSize = 14.sp)
-                }
-                rows.forEachIndexed { i, r ->
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(r.name, Modifier.weight(1f).padding(end = 8.dp), fontSize = 15.sp)
-                        OutlinedTextField(
-                            value = r.kcal,
-                            onValueChange = { v -> est = rows.toMutableList().also { l -> l[i] = r.copy(kcal = v.filter { it.isDigit() }.take(4)) } },
-                            modifier = Modifier.width(92.dp),
-                            singleLine = true,
-                            shape = RectangleShape,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
-                        Text("${r.protein} g", color = c.mute, textAlign = TextAlign.End, modifier = Modifier.width(52.dp))
-                        Box(
-                            Modifier.size(44.dp).clickable(onClickLabel = "Drop ${r.name}", role = Role.Button) {
-                                val next = rows.filterIndexed { j, _ -> j != i }
-                                est = next.ifEmpty { null }
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) { Text("×", fontSize = 22.sp, color = c.mute) }
-                    }
-                }
-                if (estNote.isNotBlank()) Fine("$estNote Edit any calories before adding.", Modifier.padding(top = 8.dp))
-                SpacedRow(Modifier.padding(top = 10.dp)) {
-                    InkButton("Add to $meal", onClick = {
-                        Repository.addFood(date, rows.map { Food(newId(), it.name, it.kcal.toIntOrNull() ?: 0, it.protein, meal, est = true) })
-                        est = null
-                        name = ""
-                        kcal = ""
-                        prot = ""
-                    })
-                    InkButton("Discard", onClick = { est = null }, ghost = true)
-                }
-            }
+        result?.let { r ->
+            LookupCard(r, meal, onChange = { result = it }, onAdd = { foods ->
+                Repository.addFood(date, foods)
+                Toasts.show("Added ${foods.size} to $meal")
+                result = null
+                text = ""
+            }, onDiscard = { result = null })
         }
+        scanned?.let { prod ->
+            ProductCard(prod, meal, onAdd = { f ->
+                Repository.addFood(date, listOf(f))
+                Toasts.show("Added ${f.name} to $meal")
+                scanned = null
+            }, onDiscard = { scanned = null })
+        }
+        unknownCode?.let { code ->
+            LabelEntry(code, onSaved = { prod ->
+                scope.launch { Barcodes.remember(prod) }
+                unknownCode = null
+                error = null
+                scanned = prod
+            }, onCancel = { unknownCode = null; error = null })
+        }
+
+        SpacedRow(Modifier.padding(top = 10.dp)) {
+            Field(typedCode, { v -> typedCode = v.filter { it.isDigit() }.take(14) }, "Or type a barcode", Modifier.weight(1f), number = true, onDone = {
+                if (typedCode.length >= 8) handleCode(typedCode)
+            })
+            InkButton("Find", ghost = true, enabled = typedCode.length >= 8 && busy == null, onClick = { handleCode(typedCode) })
+        }
+
+        Text(
+            if (manual) "Hide calorie entry" else "Know the calories? Enter them yourself",
+            color = c.ink,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 12.dp).heightIn(min = 44.dp).clickable(role = Role.Button) { manual = !manual }.padding(vertical = 12.dp),
+        )
+        if (manual) ManualEntry(date, meal, text) { text = "" }
 
         if (recents.isNotEmpty()) {
-            LazyRow(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(recents) { f ->
                     Box(
                         Modifier
@@ -343,7 +393,7 @@ private fun FoodPanel(date: String, day: Day, data: AppData, hasClaude: Boolean)
                     ) {
                         Text(
                             buildAnnotatedString {
-                                append(f.name)
+                                append(f.name.take(36))
                                 withStyle(SpanStyle(color = c.mute)) { append("  ${fmt(f.kcal)}") }
                             },
                             maxLines = 1,
@@ -355,11 +405,7 @@ private fun FoodPanel(date: String, day: Day, data: AppData, hasClaude: Boolean)
         }
 
         if (day.food.isEmpty()) {
-            Text(
-                "Nothing logged for this day yet. Type what you ate above" + if (recents.isNotEmpty()) ", or tap a recent item." else ".",
-                color = c.mute,
-                modifier = Modifier.padding(top = 14.dp),
-            )
+            Text("Nothing logged for this day yet.", color = c.mute, modifier = Modifier.padding(top = 14.dp))
         }
         MEALS.forEach { m ->
             val xs = day.food.filter { it.meal == m }
@@ -372,7 +418,8 @@ private fun FoodPanel(date: String, day: Day, data: AppData, hasClaude: Boolean)
                     ItemRow(
                         name = buildAnnotatedString {
                             append(f.name)
-                            if (f.est) withStyle(SpanStyle(color = c.mute, fontSize = 13.sp)) { append("  est.") }
+                            val sub = listOfNotNull(f.portion, if (f.est) "estimate" else null, if (f.nutrients.isEmpty()) "calories only" else null)
+                            if (sub.isNotEmpty()) withStyle(SpanStyle(color = c.mute, fontSize = 13.sp)) { append("\n" + sub.joinToString(" · ")) }
                         },
                         value = fmt(f.kcal),
                         detail = "${f.protein} g",
@@ -383,6 +430,162 @@ private fun FoodPanel(date: String, day: Day, data: AppData, hasClaude: Boolean)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LookupCard(r: LookupResult, meal: String, onChange: (LookupResult) -> Unit, onAdd: (List<Food>) -> Unit, onDiscard: () -> Unit) {
+    val c = LocalInk.current
+    val foods = r.items.map { it.food.toFood(it.resolved.grams, it.resolved.label, meal) }
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.5.dp, c.ink).background(c.soft).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Found", fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.weight(1f))
+            Text("${fmt(foods.sumOf { it.kcal })} cal · ${fmt(foods.sumOf { it.protein })} g protein", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+        r.items.forEachIndexed { i, item ->
+            val f = foods[i]
+            var open by remember(item) { mutableStateOf(false) }
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                Rule(1.dp, c.edge)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item.food.description, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp)
+                        Text("${item.resolved.label} · ${item.resolved.grams.roundToInt()} g · you typed \"${item.parsed.text}\"", fontSize = 13.sp, color = c.mute, lineHeight = 17.sp)
+                    }
+                    Text("${fmt(f.kcal)}", fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp))
+                }
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StepButton("−", "Less") {
+                        val a = item.amount
+                        val next = (a - if (a <= 1.0) 0.25 else 0.5).coerceAtLeast(0.25)
+                        onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.withAmount(next) }))
+                    }
+                    Text(io.github.bags156.dailyfacts.food.FoodParser.num(item.amount), fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
+                    StepButton("+", "More") {
+                        val a = item.amount
+                        onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.withAmount(a + if (a < 1.0) 0.25 else 0.5) }))
+                    }
+                    Box {
+                        InkButton("Change", ghost = true, enabled = item.candidates.size > 1, onClick = { open = true })
+                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                            item.candidates.forEachIndexed { j, cand ->
+                                DropdownMenuItem(
+                                    text = { Text(cand.description, fontWeight = if (j == item.choice) FontWeight.Bold else FontWeight.Normal) },
+                                    onClick = {
+                                        open = false
+                                        onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.copy(choice = j) }))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier.size(44.dp).clickable(onClickLabel = "Drop ${item.parsed.text}", role = Role.Button) {
+                            val rest = r.items.filterIndexed { j, _ -> j != i }
+                            if (rest.isEmpty()) onDiscard() else onChange(r.copy(items = rest))
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("×", fontSize = 22.sp, color = c.mute) }
+                }
+            }
+        }
+        Fine(
+            (if (r.usedAi) "Read on the phone by on-device AI. " else "") + "Nutrients from USDA FoodData Central. Use − + or Change if the amount or food is off.",
+            Modifier.padding(top = 10.dp),
+        )
+        SpacedRow(Modifier.padding(top = 10.dp)) {
+            InkButton("Add to $meal", onClick = { onAdd(foods) })
+            InkButton("Discard", ghost = true, onClick = onDiscard)
+        }
+    }
+}
+
+@Composable
+private fun ProductCard(p: Product, meal: String, onAdd: (Food) -> Unit, onDiscard: () -> Unit) {
+    val c = LocalInk.current
+    val serving = p.servingGrams
+    var servings by remember(p) { mutableStateOf(1.0) }
+    val grams = (serving ?: 100.0) * servings
+    val label = if (serving != null) "${io.github.bags156.dailyfacts.food.FoodParser.num(servings)} serving${if (servings == 1.0) "" else "s"}" + (p.servingLabel?.let { " ($it)" } ?: "")
+    else "${grams.roundToInt()} g"
+    val f = p.toFood(grams, label, meal)
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.5.dp, c.ink).background(c.soft).padding(12.dp)) {
+        Text(p.title, fontWeight = FontWeight.Black, fontSize = 18.sp, lineHeight = 22.sp)
+        Text("Barcode ${p.barcode} · ${p.source}", fontSize = 13.sp, color = c.mute)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StepButton("−", "Less") { servings = (servings - if (servings <= 1.0) 0.25 else 0.5).coerceAtLeast(0.25) }
+            Text(io.github.bags156.dailyfacts.food.FoodParser.num(servings), fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
+            StepButton("+", "More") { servings += if (servings < 1.0) 0.25 else 0.5 }
+            Text(if (serving != null) "× ${serving.roundToInt()} g serving" else "× 100 g", color = c.mute, fontSize = 14.sp)
+        }
+        Text(
+            "${fmt(f.kcal)} cal · ${fmt(f.protein)} g protein · ${fmt(f.nutrients["carb"] ?: 0.0)} g carbs · ${fmt(f.nutrients["fat"] ?: 0.0)} g fat" +
+                (f.nutrients["na"]?.let { " · ${fmt(it)} mg sodium" } ?: ""),
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+        SpacedRow(Modifier.padding(top = 10.dp)) {
+            InkButton("Add to $meal", onClick = { onAdd(f) })
+            InkButton("Discard", ghost = true, onClick = onDiscard)
+        }
+    }
+}
+
+/** Nutrition Facts typed in once from the package; saved so the barcode scans next time. */
+@Composable
+private fun LabelEntry(barcode: String, onSaved: (Product) -> Unit, onCancel: () -> Unit) {
+    val c = LocalInk.current
+    var name by remember { mutableStateOf("") }
+    var serving by remember { mutableStateOf("") }
+    val fields = listOf("kcal" to "Calories", "pro" to "Protein, g", "carb" to "Carbs, g", "fat" to "Fat, g", "fib" to "Fiber, g", "sug" to "Sugars, g", "na" to "Sodium, mg")
+    var values by remember { mutableStateOf(fields.associate { it.first to "" }) }
+    val g = serving.toDoubleOrNull()
+    val ok = name.isNotBlank() && g != null && g > 0 && values["kcal"]?.toDoubleOrNull() != null
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).border(1.5.dp, c.ink).padding(12.dp)) {
+        Text("From the label", fontWeight = FontWeight.Black, fontSize = 18.sp)
+        Fine("Per serving, as printed on the Nutrition Facts panel.", Modifier.padding(bottom = 6.dp))
+        Field(name, { name = it.take(80) }, "Product name", Modifier.fillMaxWidth(), imeAction = ImeAction.Next)
+        Field(serving, { v -> serving = v.filter { it.isDigit() || it == '.' }.take(6) }, "Serving size, g", Modifier.fillMaxWidth().padding(top = 6.dp), decimal = true, imeAction = ImeAction.Next)
+        fields.chunked(2).forEach { pair ->
+            SpacedRow(Modifier.padding(top = 6.dp)) {
+                pair.forEach { (k, label) ->
+                    Field(values.getValue(k), { v -> values = values + (k to v.filter { it.isDigit() || it == '.' }.take(6)) }, label, Modifier.weight(1f), decimal = true, imeAction = ImeAction.Next)
+                }
+                if (pair.size == 1) Box(Modifier.weight(1f))
+            }
+        }
+        SpacedRow(Modifier.padding(top = 10.dp)) {
+            InkButton("Save product", enabled = ok, onClick = {
+                val per = fields.mapNotNull { (k, _) -> values[k]?.toDoubleOrNull()?.let { k to it * 100.0 / g!! } }.toMap()
+                onSaved(Product(barcode, name.trim(), "", per, g, "${g!!.roundToInt()} g", "Your label"))
+            })
+            InkButton("Cancel", ghost = true, onClick = onCancel)
+        }
+    }
+}
+
+@Composable
+private fun ManualEntry(date: String, meal: String, prefill: String, onAdded: () -> Unit) {
+    val c = LocalInk.current
+    var name by remember(prefill) { mutableStateOf(prefill) }
+    var kcal by remember { mutableStateOf("") }
+    var prot by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth()) {
+        Field(name, { name = it.take(120) }, "Food", Modifier.fillMaxWidth(), imeAction = ImeAction.Next)
+        SpacedRow(Modifier.padding(top = 6.dp)) {
+            Field(kcal, { v -> kcal = v.filter { it.isDigit() }.take(4) }, "Calories", Modifier.weight(1f), number = true, imeAction = ImeAction.Next)
+            Field(prot, { v -> prot = v.filter { it.isDigit() }.take(3) }, "Protein, g", Modifier.weight(1f), number = true)
+            InkButton("Add", enabled = name.isNotBlank() && kcal.toIntOrNull() != null, onClick = {
+                Repository.addFood(date, listOf(Food(newId(), name.trim(), kcal.toInt().coerceIn(0, 5000), prot.toIntOrNull()?.coerceIn(0, 300) ?: 0, meal)))
+                Toasts.show("Added ${name.trim()} to $meal")
+                name = ""
+                kcal = ""
+                prot = ""
+                onAdded()
+            })
+        }
+        Fine("Foods entered this way count toward calories and protein only.", Modifier.padding(top = 6.dp), color = c.mute)
     }
 }
 
@@ -573,28 +776,3 @@ private fun ActivityPanel(date: String, day: Day, kg: Double) {
     }
 }
 
-/* ---------- check in ---------- */
-
-@Composable
-private fun CheckInPanel(data: AppData, date: LocalDate) {
-    val scope = rememberCoroutineScope()
-    var note by remember(date) { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    Panel("Check in") {
-        Fine("Claude reads this day's numbers and gives you one honest observation and one next step.")
-        InkButton(
-            if (busy) "Thinking…" else "How's this day going?",
-            ghost = true,
-            enabled = !busy,
-            modifier = Modifier.padding(top = 10.dp),
-            onClick = {
-                busy = true
-                scope.launch {
-                    note = runCatching { ClaudeTasks.checkIn(data, date) }.getOrElse { Claude.friendly(it) }
-                    busy = false
-                }
-            },
-        )
-        if (note.isNotBlank()) Text(note, fontSize = 17.sp, lineHeight = 25.sp, modifier = Modifier.padding(top = 12.dp))
-    }
-}

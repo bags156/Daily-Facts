@@ -55,6 +55,7 @@ object Demo {
                 workouts = walks,
                 water = 12 * (4 + rnd.nextInt(6)),
                 steps = 3200 + rnd.nextInt(5600),
+                sleepMin = 340 + rnd.nextInt(130),
             )
         }
         days[today.toString()] = Day(
@@ -62,6 +63,7 @@ object Demo {
             workouts = listOf(Workout(newId(), "Walk, easy pace", 25, 88)),
             water = 48,
             steps = 4210,
+            sleepMin = 402,
         )
         return AppData(profile, weights, days)
     }

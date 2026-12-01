@@ -27,8 +27,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.bags156.dailyfacts.claude.Claude
-import io.github.bags156.dailyfacts.claude.ClaudeTasks
+import io.github.bags156.dailyfacts.ai.AiEngine
+import io.github.bags156.dailyfacts.ai.AiState
+import io.github.bags156.dailyfacts.ai.GemmaEngine
+import io.github.bags156.dailyfacts.ai.LocalAi
+import io.github.bags156.dailyfacts.health.SleepSource
+import io.github.bags156.dailyfacts.health.StepsSource
+import androidx.health.connect.client.PermissionController
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import io.github.bags156.dailyfacts.data.AppData
 import io.github.bags156.dailyfacts.data.Plan
 import io.github.bags156.dailyfacts.data.Profile
@@ -133,7 +140,8 @@ fun PlanScreen(data: AppData) {
             message?.let { Text(it, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
         if (saved != null) {
-            item { ClaudeSettings() }
+            item { AiSettings() }
+            item { HealthConnectSettings() }
             item { DataSettings() }
         }
     }
@@ -175,51 +183,138 @@ private fun PlanFacts(pl: Plan?, p: Profile, problem: String?) {
 }
 
 @Composable
-private fun ClaudeSettings() {
+private fun AiSettings() {
     val c = LocalInk.current
-    val settings by Repository.settings.collectAsState()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var key by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var note by remember { mutableStateOf<String?>(null) }
-    Panel("Claude (optional)") {
-        if (settings.hasClaudeKey) {
-            Text(
-                "On. Estimate with Claude and Check in appear on your day. Only the food you describe, or that day's totals " +
-                    "when you ask for a check-in, are sent to Anthropic's API, and only when you tap those buttons.",
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            )
-            InkButton("Remove key", ghost = true, modifier = Modifier.padding(top = 10.dp), onClick = {
-                Repository.setClaudeKey(null)
-                note = "Key removed."
-            })
-        } else {
-            Text(
-                "Add your own Anthropic API key to estimate calories from a description (\"chicken burrito bowl\") and to get a " +
-                    "short check-in on your day. Usage is billed to your API account. Nothing is sent unless you tap a Claude button.",
-                fontSize = 15.sp,
-                lineHeight = 21.sp,
-            )
-            Field(key, { key = it.trim() }, "API key", Modifier.fillMaxWidth().padding(top = 10.dp), secret = true)
-            InkButton(if (busy) "Checking…" else "Save key", enabled = key.length > 20 && !busy, modifier = Modifier.padding(top = 10.dp), onClick = {
-                busy = true
-                note = null
-                scope.launch {
-                    note = runCatching { ClaudeTasks.testKey(key) }.fold(
-                        onSuccess = {
-                            Repository.setClaudeKey(key)
-                            key = ""
-                            "Key works and is saved, encrypted on this phone."
-                        },
-                        onFailure = { Claude.friendly(it) },
-                    )
-                    busy = false
-                }
-            })
-            Fine("The key is encrypted with this phone's Android Keystore and never leaves the app except to call Claude.", Modifier.padding(top = 8.dp))
+    val engine by LocalAi.engine.collectAsState()
+    val state by LocalAi.state.collectAsState()
+    var importing by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(engine) { LocalAi.refresh(context) }
+    // While a download runs, check on it every two seconds.
+    LaunchedEffect(state) {
+        if (state is AiState.Working) {
+            delay(2000)
+            LocalAi.refresh(context)
         }
-        note?.let { Text(it, fontSize = 14.sp, color = c.mute, modifier = Modifier.padding(top = 8.dp)) }
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        importing = "Copying the model file…"
+        scope.launch {
+            val ok = GemmaEngine.importFrom(context, uri) { bytes -> importing = "Copying the model file… ${bytes / 1_000_000} MB" }
+            importing = null
+            if (ok) {
+                LocalAi.gemmaImported()
+                Toasts.show("Gemma 4 is ready")
+            } else {
+                Toasts.show("That file didn't look like the Gemma 4 model")
+            }
+        }
+    }
+    Panel("On-device AI") {
+        Text(
+            "Reads what you type into foods and amounts, picks the closest database match, and writes the Health tab's suggestions. " +
+                "It runs on this phone; nothing you log is sent anywhere. Nutrient numbers always come from the USDA database, not the model.",
+            fontSize = 15.sp, lineHeight = 21.sp,
+        )
+        Choices(AiEngine.entries.map { it.label }, AiEngine.entries.indexOf(engine), { LocalAi.setEngine(context, AiEngine.entries[it]) }, Modifier.padding(top = 12.dp))
+        val status = when (val s = state) {
+            AiState.Checking -> "Checking…"
+            AiState.Ready -> "${engine.label} is ready."
+            AiState.Off -> "Off. Food lookups use the plain database search."
+            is AiState.NeedsSetup -> s.message
+            is AiState.Working -> s.message
+            is AiState.Unavailable -> s.message
+        }
+        Text(importing ?: status, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 10.dp))
+        val working = state as? AiState.Working
+        if (working?.progress != null) Meter(working.progress, modifier = Modifier.padding(top = 8.dp))
+        when (engine) {
+            AiEngine.Nano -> {
+                Fine("Gemini Nano is Google's on-device model, kept by Android's AICore service. Daily Facts asks it questions; the model never leaves the phone.", Modifier.padding(top = 8.dp))
+                if (state is AiState.NeedsSetup) {
+                    InkButton("Get Gemini Nano", modifier = Modifier.padding(top = 10.dp), onClick = { LocalAi.downloadNano(context, scope) })
+                }
+                if (state is AiState.Unavailable) {
+                    InkButton("Check again", ghost = true, modifier = Modifier.padding(top = 10.dp), onClick = { scope.launch { LocalAi.refresh(context) } })
+                }
+            }
+            AiEngine.Gemma -> {
+                Fine(
+                    "Gemma 4 E2B is Google's open model (Apache 2.0), run by the app itself with LiteRT-LM. It's a one-time download of about 2.6 GB from Hugging Face " +
+                        "and needs that much free storage. The first answer after opening the app takes a few seconds while it loads.",
+                    Modifier.padding(top = 8.dp),
+                )
+                SpacedRow(Modifier.padding(top = 10.dp)) {
+                    when {
+                        state is AiState.Ready -> InkButton("Delete model", ghost = true, onClick = { LocalAi.deleteGemma(context) })
+                        state is AiState.Working -> InkButton("Cancel download", ghost = true, onClick = { LocalAi.cancelGemma(context) })
+                        else -> {
+                            InkButton("Download 2.6 GB", onClick = { LocalAi.downloadGemma(context) })
+                            InkButton("Choose file", ghost = true, enabled = importing == null, onClick = { pick.launch(arrayOf("*/*")) })
+                        }
+                    }
+                }
+                if (state !is AiState.Ready && state !is AiState.Working) {
+                    Fine("Already have gemma-4-E2B-it.litertlm from ${GemmaEngine.PAGE}? Use Choose file.", Modifier.padding(top = 8.dp))
+                }
+            }
+            AiEngine.Off -> {}
+        }
+    }
+}
+
+@Composable
+private fun HealthConnectSettings() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings by Repository.settings.collectAsState()
+    val available = remember { runCatching { StepsSource.available(context) }.getOrDefault(false) }
+    val sleepLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { got ->
+        if (SleepSource.permission in got) {
+            Repository.setSleepSync(true)
+            scope.launch {
+                val n = Repository.syncSleep(context)
+                Toasts.show(if (n == null) "Couldn't read sleep yet" else "Sleep connected")
+            }
+        } else {
+            Toasts.show("Sleep access wasn't allowed")
+        }
+    }
+    val stepsLauncher = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) { got ->
+        if (StepsSource.permission in got) {
+            Repository.setStepsSync(true)
+            scope.launch { Repository.syncSteps(context, force = true) }
+        } else {
+            Toasts.show("Step access wasn't allowed")
+        }
+    }
+    Panel("Health Connect") {
+        if (!available) {
+            Text("Health Connect isn't available on this phone.", fontSize = 15.sp)
+            return@Panel
+        }
+        Text("Reads only; Daily Facts writes nothing to Health Connect.", fontSize = 15.sp, lineHeight = 21.sp)
+        SettingRow(
+            "Steps", "Fills in each day's steps from your ring or phone.", settings.stepsSync,
+            onOn = { stepsLauncher.launch(setOf(StepsSource.permission)) }, onOff = { Repository.setStepsSync(false) },
+        )
+        SettingRow(
+            "Sleep", "Lets the Health tab notice short nights, which raise next-day hunger.", settings.sleepSync,
+            onOn = { sleepLauncher.launch(setOf(SleepSource.permission)) }, onOff = { Repository.setSleepSync(false) },
+        )
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, detail: String, on: Boolean, onOn: () -> Unit, onOff: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Fine(detail)
+        }
+        InkButton(if (on) "On" else "Connect", ghost = on, onClick = { if (on) onOff() else onOn() })
     }
 }
 
@@ -257,7 +352,8 @@ private fun DataSettings() {
 
     Panel("Your data") {
         Text(
-            "Your log lives only in this app on this phone. Android backup is off for it, so export a copy now and then.",
+            "Your log lives only in this app on this phone. Android backup is off for it, so export a copy now and then. " +
+                "The only things that use the internet: a barcode lookup sends the barcode number to Open Food Facts, and the optional Gemma download.",
             fontSize = 15.sp,
             lineHeight = 21.sp,
         )
