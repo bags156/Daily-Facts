@@ -84,8 +84,39 @@ object FoodParser {
         }
     }
 
+    /** Egg styles to the cooking word the database uses: "eggs over easy" -> "eggs fried". */
+    fun normalizeCooking(s: String): String =
+        s.replace(Regex("""\bover[- ](easy|medium|hard|well)\b|\bsunny[- ]side[- ]up\b""", RegexOption.IGNORE_CASE), "fried")
+
+    /** How food is cooked or prepared, which changes its numbers ("fried egg" vs "egg"). */
+    private val METHODS = setOf(
+        "fried", "deep-fried", "pan-fried", "air-fried", "stir-fried", "grilled", "baked", "boiled", "hard-boiled", "soft-boiled",
+        "poached", "scrambled", "roasted", "smoked", "steamed", "raw", "sauteed", "sautéed", "breaded", "battered", "broiled",
+        "blackened", "barbecued", "bbq", "toasted", "rotisserie", "crispy", "braised", "stewed", "mashed", "creamed", "candied",
+        "pickled", "canned", "frozen", "dried", "buttered", "glazed", "microwaved",
+    )
+
+    /**
+     * Puts back a cooking word the on-device AI dropped: you typed "1 fried egg", it answered "egg", and plain "egg"
+     * matches any egg. Looks at the few words before the food's name in what you typed.
+     */
+    fun keepCooking(item: ParsedItem, typed: String): ParsedItem {
+        val query = normalizeCooking(item.query)
+        val head = FoodDb.tokens(query).lastOrNull() ?: return item.copy(query = query)
+        // Only the words of this food's own part of the sentence: "grilled chicken and rice" gives rice nothing.
+        val parts = normalizeCooking(typed).lowercase()
+            .split(Regex(""",|;|\band\b|\bwith\b|\bplus\b|\d+(?:[./]\d+)?"""))
+            .map { part -> part.split(Regex("""[^a-zé'-]+""")).filter { it.isNotBlank() } }
+        val words = parts.firstOrNull { p -> p.any { FoodDb.stem(it) == head } } ?: return item.copy(query = query)
+        val have = query.lowercase().split(Regex("""[^a-zé'-]+""")).toSet()
+        val add = words.filter { it in METHODS && it !in have }.distinct()
+        if (add.isEmpty()) return item.copy(query = query)
+        val prefix = add.joinToString(" ")
+        return item.copy(query = "$prefix $query", text = if (add.all { it in item.text.lowercase() }) item.text else "$prefix ${item.text}")
+    }
+
     fun parseOne(piece: String): ParsedItem? {
-        var s = piece.trim().removePrefix("had ").removePrefix("ate ").removePrefix("some ").trim()
+        var s = normalizeCooking(piece.trim().removePrefix("had ").removePrefix("ate ").removePrefix("some ").trim())
         if (s.isBlank()) return null
         var amount: Double? = null
         var unit: String? = null

@@ -89,7 +89,7 @@ object Lookup {
                 }
             }
         }
-        val parsed = aiItems ?: FoodParser.parse(text)
+        val parsed = aiItems?.map { FoodParser.keepCooking(it, text) } ?: FoodParser.parse(text)
         return match(context, parsed, aiItems != null, status).copy(aiNote = aiNote)
     }
 
@@ -102,7 +102,13 @@ object Lookup {
         if (aiPick && LocalAi.ready && items.any { it.candidates.size > 1 }) {
             status("Picking the closest matches with ${LocalAi.engine.value.label}…")
             val picks = AppScope.within(30_000) { AiTasks.pickMatches(context, items) }?.getOrNull()
-            if (picks != null) items = items.mapIndexed { i, it -> it.copy(choice = (picks.getOrNull(i) ?: 0).coerceIn(0, it.candidates.lastIndex)) }
+            // The AI only overrides the search's best match when its pick has more of the words you typed
+            // ("fried egg": a fried egg over "egg, cooked"); otherwise the search's ranking stands.
+            if (picks != null) items = items.mapIndexed { i, it ->
+                val p = (picks.getOrNull(i) ?: 0).coerceIn(0, it.candidates.lastIndex)
+                val better = p != 0 && FoodDb.coverage(it.candidates[p].description, it.parsed.text) > FoodDb.coverage(it.candidates[0].description, it.parsed.text)
+                if (better) it.copy(choice = p) else it
+            }
         }
         return LookupResult(items, aiPick, found.filter { it.second.isEmpty() }.map { it.first.text })
     }

@@ -254,6 +254,12 @@ class FoodDb(val foods: List<DbFood>) {
                 .map(::stem)
                 .filter { it !in STOP }
 
+        /** How many of the words you typed a food's description has: "fried egg" -> 2 for a fried egg, 1 for a boiled one. */
+        fun coverage(description: String, typed: String): Int {
+            val have = expand(tokens(description)).toSet()
+            return tokens(typed).count { w -> w in have || (SYNONYMS[w]?.any { it in have } == true) }
+        }
+
         fun stem(w: String): String = when {
             w == "toasted" -> "toast"
             w == "roasted" -> "roast"
