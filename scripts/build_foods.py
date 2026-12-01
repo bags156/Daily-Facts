@@ -159,14 +159,23 @@ def build_source(code, data_type, url, report):
             if k >= 1:
                 break
 
+    # FNDDS survey rows cite the legacy nutrient number (208 = energy) instead of the FDC id (1008).
+    def norm(v):
+        v = (v or "").strip()
+        return v[:-2] if v.endswith(".0") else v
+
+    nbr_to_id = {}
+    for r in rows(z, "nutrient.csv"):
+        if r.get("nutrient_nbr"):
+            nbr_to_id[norm(r["nutrient_nbr"])] = norm(r["id"])
     wanted = {str(i) for _, ids, _ in NUTRIENTS for i in ids}
     seen_rows = matched_food = matched_both = 0
     for r in rows(z, "food_nutrient.csv"):
         seen_rows += 1
         fid = (r.get("fdc_id") or "").strip()
-        nid = (r.get("nutrient_id") or "").strip()
-        if nid.endswith(".0"):
-            nid = nid[:-2]
+        nid = norm(r.get("nutrient_id"))
+        if nid not in wanted and nid in nbr_to_id:
+            nid = nbr_to_id[nid]
         f = foods.get(fid)
         if f is None:
             continue
