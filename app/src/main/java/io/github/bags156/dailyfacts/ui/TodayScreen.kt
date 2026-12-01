@@ -133,8 +133,10 @@ private fun DayLabel(p: Profile, pl: Plan, day: Day, date: LocalDate, weight: Do
     val left = avail - day.eaten
     val totals = nutrientTotals(day.food)
     val tg = targets(p, pl)
-    fun amt(k: String) = formatAmount(totals[k], NUTRIENT_BY_KEY.getValue(k).unit).replace(" g", "g").replace(" mg", "mg").replace(" µg", "µg")
-    fun pc(k: String) = percentOf(totals[k], tg[k])?.let { "$it%" } ?: ""
+    // Nothing looked up yet today: say so rather than showing zeros.
+    val known = day.food.isEmpty() || totals.kcalWithData > 0
+    fun amt(k: String) = if (!known) "–" else formatAmount(totals[k], NUTRIENT_BY_KEY.getValue(k).unit).replace(" g", "g").replace(" mg", "mg").replace(" µg", "µg")
+    fun pc(k: String) = if (!known) "" else percentOf(totals[k], tg[k])?.let { "$it%" } ?: ""
     Column(Modifier.fillMaxWidth().border(1.5.dp, c.ink).padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text("Daily Facts", fontSize = 44.sp, fontWeight = FontWeight.Black, lineHeight = 46.sp, letterSpacing = (-0.5).sp)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

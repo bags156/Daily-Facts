@@ -47,7 +47,12 @@ class MainActivity : ComponentActivity() {
             Repository.enterDemo()
             LocalAi.fake = { prompt -> DemoAi.answer(prompt) }
             lifecycleScope.launch {
-                runCatching { Repository.enterDemo(DemoFoods.enrich(Demo.build(), Foods.get(this@MainActivity))) }
+                runCatching {
+                    val db = Foods.get(this@MainActivity)
+                    val enriched = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { DemoFoods.enrich(Demo.build(), db) }
+                    Repository.enterDemo(enriched)
+                    android.util.Log.i("DailyFacts", "demo data enriched")
+                }.onFailure { android.util.Log.e("DailyFacts", "demo enrich failed", it) }
             }
         }
         i.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { Nav.tab = it } }

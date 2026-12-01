@@ -13,8 +13,17 @@ object Foods {
     private var db: FoodDb? = null
     private val lock = Mutex()
 
-    suspend fun get(context: Context): FoodDb = withContext(Dispatchers.IO) {
-        lock.withLock { db ?: context.assets.open("foods.tsv.gz").use { FoodDb.load(it) }.also { db = it } }
+    suspend fun get(context: Context): FoodDb = withContext(Dispatchers.Default) {
+        lock.withLock {
+            db ?: run {
+                val t0 = System.currentTimeMillis()
+                val loaded = runCatching { context.assets.open("foods.tsv.gz").use { FoodDb.load(it) } }
+                    .onFailure { android.util.Log.e("DailyFacts", "food database failed to load", it) }
+                    .getOrThrow()
+                android.util.Log.i("DailyFacts", "food database: ${loaded.foods.size} foods in ${System.currentTimeMillis() - t0} ms")
+                loaded.also { db = it }
+            }
+        }
     }
 }
 

@@ -198,8 +198,10 @@ class FoodDb(val foods: List<DbFood>) {
 
         fun expand(ts: List<String>): List<String> = ts.flatMap { SYNONYMS[it] ?: listOf(it) }
 
+        private val NON_WORD = Regex("[^a-z0-9 ]")
+
         fun tokens(s: String): List<String> =
-            s.lowercase().replace(Regex("[^a-z0-9 ]"), " ").split(' ')
+            s.lowercase().replace(NON_WORD, " ").split(' ')
                 .filter { it.isNotBlank() }
                 .map(::stem)
                 .filter { it !in STOP }

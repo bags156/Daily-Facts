@@ -41,13 +41,13 @@ for mode in light dark; do
   if [ "$mode" = dark ]; then adb shell cmd uimode night yes; else adb shell cmd uimode night no; fi
   sleep 2
   launch --es demo 1 --es tab today
-  shoot "01-today-$mode" 6
+  shoot "01-today-$mode" 14
   scroll_down; shoot "01-today-$mode-2" 2
   scroll_down; shoot "01-today-$mode-3" 2
   scroll_down; shoot "01-today-$mode-4" 2
   scroll_down; shoot "01-today-$mode-5" 2
   launch --es demo 1 --es tab health
-  shoot "05-health-$mode" 8
+  shoot "05-health-$mode" 14
   scroll_down; shoot "05-health-$mode-2" 2
   scroll_down; shoot "05-health-$mode-3" 2
   scroll_down; shoot "05-health-$mode-4" 2
@@ -65,6 +65,6 @@ done
 adb shell cmd uimode night no || true
 
 adb logcat -d -v time > "$OUT/logcat-full.txt" || true
-grep -E "AndroidRuntime|FATAL|$PKG" "$OUT/logcat-full.txt" > "$OUT/logcat.txt" || true
+grep -E "AndroidRuntime|FATAL|DailyFacts|$PKG" "$OUT/logcat-full.txt" > "$OUT/logcat.txt" || true
 rm -f "$OUT/logcat-full.txt"
 echo "done"

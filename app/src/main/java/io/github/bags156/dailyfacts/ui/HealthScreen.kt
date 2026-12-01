@@ -148,6 +148,11 @@ fun HealthScreen(data: AppData) {
                 Choices(listOf("Today", "7-day average"), view, { view = it })
                 if (shown == null) {
                     Text("Nothing logged yet.", color = c.mute, modifier = Modifier.padding(top = 12.dp))
+                } else if (shown.coverage < 0.25) {
+                    Text(
+                        "Protein ${shown["pro"].roundToInt()} g. The rest needs foods you looked up or scanned: only ${(shown.coverage * 100).roundToInt()}% of these calories have full nutrient data.",
+                        fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 12.dp),
+                    )
                 } else {
                     if (shown.coverage < 0.99) {
                         Fine("Beyond calories and protein, these count only foods you looked up or scanned (${(shown.coverage * 100).roundToInt()}% of calories).", Modifier.padding(top = 10.dp))
