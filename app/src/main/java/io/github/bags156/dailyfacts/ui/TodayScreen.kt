@@ -301,6 +301,15 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
             InkButton("Look up", onClick = { lookUp() }, enabled = busy == null)
             InkButton("Scan barcode", onClick = { scan() }, ghost = true, enabled = busy == null)
         }
+        if (log.menu == null && log.dish == null) {
+            Text(
+                "Ate out? Look up a restaurant dish",
+                color = c.ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 4.dp).heightIn(min = 44.dp).clickable(role = Role.Button) { FoodLog.openRestaurant() }.padding(vertical = 12.dp),
+            )
+        }
         val engineNote = when (aiState) {
             is AiState.Ready -> "${aiEngine.label} reads what you type on the phone; numbers come from the USDA food database."
             is AiState.Off -> "Matching words against the USDA food database. Turn on on-device AI in Settings for better matching."
@@ -314,6 +323,15 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
         }
         log.error?.let { Text(it, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
 
+        log.menu?.let { m -> if (log.dish == null) RestaurantCard(m, busy != null) }
+        log.dish?.let { e ->
+            DishCard(e, meal, busy != null, hasMenu = log.menu?.page != null, onAdd = { f ->
+                Repository.addFood(date, listOf(f))
+                Toasts.show("Added ${f.name} to $meal")
+                FoodLog.clear()
+                text = ""
+            })
+        }
         log.result?.let { r ->
             LookupCard(r, meal, onChange = { FoodLog.setResult(it) }, onAdd = { foods ->
                 Repository.addFood(date, foods)
@@ -417,53 +435,7 @@ private fun LookupCard(r: LookupResult, meal: String, onChange: (LookupResult) -
             Text("Found", fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.weight(1f))
             Text("${fmt(foods.sumOf { it.kcal })} cal · ${fmt(foods.sumOf { it.protein })} g protein", fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
-        r.items.forEachIndexed { i, item ->
-            val f = foods[i]
-            var open by remember(item) { mutableStateOf(false) }
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Rule(1.dp, c.edge)
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text(item.food.description, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp)
-                        Text("${item.resolved.label} · ${item.resolved.grams.roundToInt()} g · you typed \"${item.parsed.text}\"", fontSize = 13.sp, color = c.mute, lineHeight = 17.sp)
-                    }
-                    Text("${fmt(f.kcal)}", fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp))
-                }
-                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StepButton("−", "Less") {
-                        val a = item.amount
-                        val next = (a - if (a <= 1.0) 0.25 else 0.5).coerceAtLeast(0.25)
-                        onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.withAmount(next) }))
-                    }
-                    Text(io.github.bags156.dailyfacts.food.FoodParser.num(item.amount), fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
-                    StepButton("+", "More") {
-                        val a = item.amount
-                        onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.withAmount(a + if (a < 1.0) 0.25 else 0.5) }))
-                    }
-                    Box {
-                        InkButton("Change", ghost = true, enabled = item.candidates.size > 1, onClick = { open = true })
-                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                            item.candidates.forEachIndexed { j, cand ->
-                                DropdownMenuItem(
-                                    text = { Text(cand.description, fontWeight = if (j == item.choice) FontWeight.Bold else FontWeight.Normal) },
-                                    onClick = {
-                                        open = false
-                                        onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.copy(choice = j) }))
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    Box(
-                        Modifier.size(44.dp).clickable(onClickLabel = "Drop ${item.parsed.text}", role = Role.Button) {
-                            val rest = r.items.filterIndexed { j, _ -> j != i }
-                            if (rest.isEmpty()) onDiscard() else onChange(r.copy(items = rest))
-                        },
-                        contentAlignment = Alignment.Center,
-                    ) { Text("×", fontSize = 22.sp, color = c.mute) }
-                }
-            }
-        }
+        LookupRows(r, meal, onChange, onEmpty = onDiscard)
         Fine(
             (if (r.usedAi) "Read on the phone by on-device AI. " else "") + "Nutrients from USDA FoodData Central. Use − + or Change if the amount or food is off.",
             Modifier.padding(top = 10.dp),
@@ -472,6 +444,60 @@ private fun LookupCard(r: LookupResult, meal: String, onChange: (LookupResult) -
         SpacedRow(Modifier.padding(top = 10.dp)) {
             InkButton("Add to $meal", onClick = { onAdd(foods) })
             InkButton("Discard", ghost = true, onClick = onDiscard)
+        }
+    }
+}
+
+/** The foods of a lookup, each with − + for the amount, Change for another database match, and × to drop it. */
+@Composable
+internal fun LookupRows(r: LookupResult, meal: String, onChange: (LookupResult) -> Unit, onEmpty: () -> Unit, from: (LookupItem) -> String = { "you typed \"${it.parsed.text}\"" }) {
+    val c = LocalInk.current
+    val foods = r.items.map { it.food.toFood(it.resolved.grams, it.resolved.label, meal) }
+    r.items.forEachIndexed { i, item ->
+        val f = foods[i]
+        var open by remember(item) { mutableStateOf(false) }
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            Rule(1.dp, c.edge)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    Text(item.food.description, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp)
+                    Text("${item.resolved.label} · ${item.resolved.grams.roundToInt()} g · ${from(item)}", fontSize = 13.sp, color = c.mute, lineHeight = 17.sp)
+                }
+                Text("${fmt(f.kcal)}", fontWeight = FontWeight.Black, modifier = Modifier.padding(start = 8.dp))
+            }
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StepButton("−", "Less") {
+                    val a = item.amount
+                    val next = (a - if (a <= 1.0) 0.25 else 0.5).coerceAtLeast(0.25)
+                    onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.withAmount(next) }))
+                }
+                Text(io.github.bags156.dailyfacts.food.FoodParser.num(item.amount), fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp), textAlign = TextAlign.Center)
+                StepButton("+", "More") {
+                    val a = item.amount
+                    onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.withAmount(a + if (a < 1.0) 0.25 else 0.5) }))
+                }
+                Box {
+                    InkButton("Change", ghost = true, enabled = item.candidates.size > 1, onClick = { open = true })
+                    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                        item.candidates.forEachIndexed { j, cand ->
+                            DropdownMenuItem(
+                                text = { Text(cand.description, fontWeight = if (j == item.choice) FontWeight.Bold else FontWeight.Normal) },
+                                onClick = {
+                                    open = false
+                                    onChange(r.copy(items = r.items.toMutableList().also { it[i] = item.copy(choice = j) }))
+                                },
+                            )
+                        }
+                    }
+                }
+                Box(
+                    Modifier.size(44.dp).clickable(onClickLabel = "Drop ${item.parsed.text}", role = Role.Button) {
+                        val rest = r.items.filterIndexed { j, _ -> j != i }
+                        if (rest.isEmpty()) onEmpty() else onChange(r.copy(items = rest))
+                    },
+                    contentAlignment = Alignment.Center,
+                ) { Text("×", fontSize = 22.sp, color = c.mute) }
+            }
         }
     }
 }

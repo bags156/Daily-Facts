@@ -60,6 +60,8 @@ class FoodDb(val foods: List<DbFood>) {
     }
     private val skinNotEaten: BooleanArray = BooleanArray(foods.size) { i -> "not eaten" in foods[i].description.lowercase() }
     private val withoutSauce: BooleanArray = BooleanArray(foods.size) { i -> "without sauce" in foods[i].description.lowercase() }
+    /** Words outside "on white bun", "with cheese", "in sauce": what the food is rather than what comes with it. */
+    private val mainTokens: List<Set<String>> = foods.map { mainWords(stripQualifiers(it.description)) }
     private val fruitOrVeg: BooleanArray = BooleanArray(foods.size) { i ->
         val c = foods[i].category.lowercase()
         listOf("fruit", "apple", "banana", "berr", "citrus", "melon", "grape", "peach", "pear").any { it in c }
@@ -97,8 +99,16 @@ class FoodDb(val foods: List<DbFood>) {
         }
         val qs = q.toSet()
         val bigrams = q.zipWithNext().toSet()
+        // The last word before "with"/"on" names the food ("hamburger bun" is a bun, "coffee with milk" is coffee).
+        // Dishes named "X and Y" are listed as "X with Y", so they don't get this treatment.
+        val headNoun = if (" and " in query.lowercase()) null else tokens(query.lowercase().split(" with ", " on ").first()).lastOrNull()
+        val headForms = headNoun?.let { (SYNONYMS[it] ?: emptyList()).toSet() + it }.orEmpty()
         val cooking = qs.any { it in COOKING }
-        val hint = unitHint?.lowercase()
+        // Household units favor foods that come in them ("medium" fries); weights say nothing about the food.
+        val hint = unitHint?.lowercase()?.takeIf { it !in setOf("g", "kg", "oz", "lb", "ml", "l") }?.let {
+            when (it) { "tbsp" -> "tablespoon"; "tsp" -> "teaspoon"; else -> it }
+        }
+        val hintShort = when (hint) { "tablespoon" -> "tbsp"; "teaspoon" -> "tsp"; else -> hint }
         val ranked = scores.entries.map { (d, base) ->
             val m = matched.getValue(d)
             val coverage = m.toDouble() / q.size
@@ -114,6 +124,8 @@ class FoodDb(val foods: List<DbFood>) {
             }
             if (firstToken[d] in qs) s *= 1.2
             repeat(docSeq[d].zipWithNext().count { it in bigrams }) { s *= 1.15 }
+            if (q.size >= 2 && containsRun(docSeq[d], q)) s *= 1.3
+            if (headForms.isNotEmpty() && headForms.none { it in mainTokens[d] }) s *= 0.45
             val f = foods[d]
             if (f.survey) s *= 1.15
             if (NFS.containsMatchIn(f.description)) s *= 1.12
@@ -131,7 +143,7 @@ class FoodDb(val foods: List<DbFood>) {
             if ("skin" !in qs && ("skin" in docTokens[d] || "coating" in docTokens[d])) {
                 s *= if (skinNotEaten[d] != coated) 1.15 else 0.95
             }
-            if (hint != null && f.portions.any { p -> hint in p.label.lowercase() }) s *= 1.3
+            if (hint != null && f.portions.any { p -> p.label.lowercase().let { l -> hint in l || hintShort!! in l } }) s *= 1.3
             d to s
         }.sortedByDescending { it.second }
         return ranked.take(limit).map { foods[it.first] }
@@ -194,7 +206,8 @@ class FoodDb(val foods: List<DbFood>) {
             "juice" to 0.7, "cider" to 0.6, "nectar" to 0.6, "chip" to 0.8, "pudding" to 0.8, "dried" to 0.85,
             "rum" to 0.4, "vodka" to 0.4, "whiskey" to 0.4, "brandy" to 0.4, "gin" to 0.4, "tequila" to 0.4, "wine" to 0.5,
             "beer" to 0.5, "liqueur" to 0.4, "cocktail" to 0.5, "salad" to 0.8, "sandwich" to 0.85, "casserole" to 0.85,
-            "meatless" to 0.15, "vegetarian" to 0.5, "tender" to 0.85, "nugget" to 0.85, "patty" to 0.85,
+            "meatless" to 0.15, "vegetarian" to 0.5, "tender" to 0.85, "nugget" to 0.85, "patty" to 0.85, "bao" to 0.6,
+            "miniature" to 0.8,
         )
 
         private val SYNONYMS = mapOf(
@@ -212,6 +225,19 @@ class FoodDb(val foods: List<DbFood>) {
         )
 
         fun expand(ts: List<String>): List<String> = ts.flatMap { SYNONYMS[it] ?: listOf(it) }
+
+        private val PREPOSITIONS = setOf("on", "with", "without", "in", "topped", "w")
+
+        /** Tokens of each comma part up to its first "on"/"with"/"in": "Hamburger, on white bun" -> {hamburger}. */
+        fun mainWords(description: String): Set<String> =
+            description.lowercase().split(',').flatMap { part ->
+                val words = part.replace(NON_WORD, " ").split(' ').filter { it.isNotBlank() }
+                tokens(words.takeWhile { it !in PREPOSITIONS }.joinToString(" "))
+            }.toSet()
+
+        /** True when [run] appears in [seq] as consecutive words. */
+        fun containsRun(seq: List<String>, run: List<String>): Boolean =
+            run.isNotEmpty() && (0..seq.size - run.size).any { i -> run.indices.all { seq[i + it] == run[it] } }
 
         private val NON_WORD = Regex("[^a-z0-9 ]")
 

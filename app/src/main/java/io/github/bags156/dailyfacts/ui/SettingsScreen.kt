@@ -38,6 +38,8 @@ import io.github.bags156.dailyfacts.ai.GemmaModel
 import io.github.bags156.dailyfacts.ai.LocalAi
 import io.github.bags156.dailyfacts.data.Repository
 import io.github.bags156.dailyfacts.food.Barcodes
+import io.github.bags156.dailyfacts.food.SearchKey
+import io.github.bags156.dailyfacts.food.SearchProvider
 import io.github.bags156.dailyfacts.health.SleepSource
 import io.github.bags156.dailyfacts.health.StepsSource
 import io.github.bags156.dailyfacts.notify.MealSlot
@@ -54,11 +56,12 @@ fun SettingsScreen() {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 120.dp)) {
         item {
             ScreenTitle("Settings")
-            Text("On-device AI models, what they're used for, Health Connect, barcodes and your data.", color = c.mute, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
+            Text("On-device AI models, what they're used for, barcodes, restaurant menus, Health Connect and your data.", color = c.mute, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 6.dp))
         }
         item { ReminderSettings() }
         item { AiSettings() }
         item { BarcodeSettings() }
+        item { RestaurantSettings() }
         item { HealthConnectSettings() }
         item { DataSettings() }
         item { About() }
@@ -296,11 +299,60 @@ private fun BarcodeSettings() {
 }
 
 @Composable
+private fun RestaurantSettings() {
+    val context = LocalContext.current
+    var saved by remember { mutableStateOf(SearchKey.key) }
+    var draft by remember { mutableStateOf("") }
+    Panel("Restaurant menus") {
+        Fine(
+            "Share a restaurant's menu page from your browser to Daily Facts and it estimates the dish you pick. That needs no account. " +
+                "To find menus from inside the app (\"went to Wright's BBQ and got the Woo Pig\"), add a key for a web search service.",
+            Modifier.padding(top = 4.dp),
+        )
+        val s = saved
+        if (s != null) {
+            Text(
+                "${SearchProvider.forKey(s).label} key saved (ends in ${s.takeLast(4)})",
+                fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp),
+            )
+            Fine(
+                "A search sends the restaurant, city and dish you typed to ${SearchProvider.forKey(s).label}, then the app reads the menu page itself. " +
+                    "Nothing else leaves the phone. The key is stored only on this phone.",
+                Modifier.padding(top = 4.dp),
+            )
+            InkButton("Remove key", ghost = true, modifier = Modifier.padding(top = 8.dp), onClick = {
+                SearchKey.set(null)
+                saved = null
+            })
+        } else {
+            Field(draft, { draft = it.trim().take(200) }, "Web search key", Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = "tvly-…", secret = true, onDone = {
+                if (draft.length >= 8) { SearchKey.set(draft); saved = SearchKey.key; draft = "" }
+            })
+            SpacedRow(Modifier.padding(top = 8.dp)) {
+                InkButton("Save key", enabled = draft.length >= 8, onClick = {
+                    SearchKey.set(draft)
+                    saved = SearchKey.key
+                    draft = ""
+                })
+                InkButton("Get a free key", ghost = true, onClick = {
+                    runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(SearchProvider.Tavily.signup))) }
+                })
+            }
+            Fine(
+                "Tavily's free plan has 1,000 searches a month with no card, and a lookup uses one. A Brave Search API key works too, " +
+                    "but Brave needs a card on file (it includes \$5 of searches a month).",
+                Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun About() {
     Panel("About") {
         Text("Daily Facts ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         Fine(
-            "Food data: USDA FoodData Central (public domain). Barcodes: Open Food Facts (open data). Targets: National Academies " +
+            "Food data: USDA FoodData Central (public domain). Barcodes: Open Food Facts (open data). Menu search: Tavily or Brave, with your key. Targets: National Academies " +
                 "dietary reference intakes. On-device AI: Gemini Nano via ML Kit, or Gemma 4 via LiteRT-LM. Source: github.com/bags156/Daily-Facts",
             Modifier.padding(top = 4.dp),
         )

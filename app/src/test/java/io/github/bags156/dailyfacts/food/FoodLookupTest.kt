@@ -95,4 +95,19 @@ class FoodLookupTest {
         assertTrue(breaded.second.grams > 80)
         assertEquals("Coffee, NS as to type", lookup("drip coffee").single().first)
     }
+
+    @Test
+    fun theLastWordNamesTheFood() {
+        if (db == null) return
+        // A hamburger bun is a bun, not a hamburger served on one.
+        val bun = lookup("1 hamburger bun").single()
+        assertTrue(bun.first, bun.first.startsWith("Roll") && "hamburger bun" in bun.first)
+        assertEquals(52.0, bun.second.grams, 10.0)
+        assertTrue(lookup("bun").single().first.startsWith("Roll"))
+        assertTrue(lookup("bagel with cream cheese").single().first.startsWith("Bagel"))
+        assertEquals("Macaroni or noodles with cheese, Easy Mac type", lookup("mac and cheese").single().first)
+        assertEquals("Barbecue sauce", lookup("2 tbsp bbq sauce").single().first)
+        // A plain count is the usual size, not the miniature one.
+        assertEquals(30.0, lookup("chocolate chip cookie").single().second.grams, 10.0)
+    }
 }

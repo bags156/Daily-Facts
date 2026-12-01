@@ -10,6 +10,15 @@ object DemoAi {
         "Question:" in prompt ->
             "Yes. You have about 900 calories left today, so two slices of cheese pizza (about 570) fit. Add a side salad and " +
                 "skip the second soda to keep sodium near your limit."
+        "restaurant dish" in prompt -> {
+            // The demo stands in for the model with the app's own reading of the description.
+            val dish = prompt.substringAfter("Dish: ", "").substringBefore("\n")
+            val desc = prompt.substringAfter("Menu description: ", "").substringBefore("\n").removePrefix("(none)")
+            val parts = io.github.bags156.dailyfacts.food.DishParts.guess(dish, desc)
+            org.json.JSONObject().put("items", org.json.JSONArray(parts.map { p ->
+                org.json.JSONObject().put("food", p.query).put("amount", p.amount ?: 1.0).put("unit", p.unit ?: "")
+            })).toString()
+        }
         else -> "{}"
     }
 }

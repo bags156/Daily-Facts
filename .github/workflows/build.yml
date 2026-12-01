@@ -33,6 +33,15 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug 2>&1 | tee gradle.log
 
+      - name: Read live restaurant menu pages
+        if: always()
+        continue-on-error: true
+        env:
+          MENU_LIVE: '1'
+        run: |
+          ./gradlew --no-daemon -q testDebugUnitTest --tests '*MenuTest.liveMenuPages' --rerun > /dev/null 2>&1 || true
+          cat app/build/menu-live.txt 2>/dev/null || echo "no live menu output"
+
       - name: Show lint findings
         if: always()
         run: |

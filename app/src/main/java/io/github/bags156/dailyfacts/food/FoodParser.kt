@@ -148,13 +148,16 @@ object FoodParser {
         }
         val countable = food.portions.filter { isCountable(it.label) }
         if (item.amount != null && countable.isNotEmpty()) {
-            val p = countable.firstOrNull { "medium" in it.label.lowercase() } ?: countable.first()
+            val p = countable.firstOrNull { "medium" in it.label.lowercase() }
+                ?: countable.firstOrNull { c -> SIZE_WORDS.none { it in c.label.lowercase() } }
+                ?: countable.first()
             return Resolved(p.grams / p.count * amount, countLabel(p, amount))
         }
         item.grams?.let { return Resolved(it, "${it.roundToInt()} g") }
         val qns = food.portions.firstOrNull { it.label.lowercase().startsWith("quantity not specified") }
         if (qns != null) return Resolved(qns.grams * amount, if (amount == 1.0) "1 serving" else "${num(amount)} servings")
-        val typical = countable.firstOrNull() ?: food.portions.firstOrNull()
+        val typical = countable.firstOrNull { c -> SIZE_WORDS.none { it in c.label.lowercase() } }
+            ?: countable.firstOrNull() ?: food.portions.firstOrNull()
         if (typical != null) return Resolved(typical.grams / typical.count * amount, countLabel(typical, amount))
         return Resolved(100.0 * amount, "${(100 * amount).roundToInt()} g")
     }
@@ -172,6 +175,9 @@ object FoodParser {
 
     /** Size words without a matching portion scale the typical serving. */
     private val SIZES = mapOf("small" to 0.75, "medium" to 1.0, "large" to 1.35, "extra large" to 1.6)
+
+    /** A plain "1 bun" means the usual size, not "1 miniature/small" or "1 large". */
+    private val SIZE_WORDS = listOf("mini", "small", "large", "jumbo", "slider", "snack", "bite")
 
     private val VOLUME = listOf("cup", "tbsp", "tablespoon", "tsp", "teaspoon", "fl oz", "oz", "ml", "quantity not specified")
 

@@ -42,8 +42,32 @@ object AiTasks {
             "keeping the cooking method and chain-restaurant dish names (for example \"Big Mac\"). \"amount\" is how many " +
             "(default 1). \"unit\" is one of cup, tbsp, tsp, oz, g, lb, ml, fl oz, slice, piece, large, medium, small, bowl, " +
             "can, bottle, glass, bar, scoop, serving, or \"\" for a plain count. \"grams\" is your best estimate of the total grams eaten."
-        val text2 = LocalAi.generate(context, system, user, 400)
-        val arr = json(text2)?.optJSONArray("items") ?: return emptyList()
+        return items(LocalAi.generate(context, system, user, 400))
+    }
+
+    /**
+     * A restaurant dish's parts with typical portions, from its menu description. The app checks the answer
+     * (it has to name parts, not repeat the dish) and falls back to its own reading of the description.
+     */
+    suspend fun dishParts(context: Context, dish: String, description: String, place: String): List<ParsedItem> {
+        val system = "You estimate what is in a restaurant dish so its nutrition can be looked up in a USDA food database. Reply with JSON only."
+        val user = "Restaurant: $place\nDish: $dish\nMenu description: ${description.ifBlank { "(none)" }}\n\n" +
+            "List each part of the dish as served, with a typical US restaurant portion. Reply with JSON like " +
+            "{\"items\":[{\"food\":\"pulled pork\",\"amount\":5,\"unit\":\"oz\"},{\"food\":\"hamburger bun\",\"amount\":1,\"unit\":\"\"}]}.\n" +
+            "Rules: include the bun, bread or tortilla a sandwich, burger or taco comes on, even if the menu doesn't say. " +
+            "Leave out sides the menu offers as a choice. \"food\" is a short generic name a nutrition database would use " +
+            "(\"smoked sausage\", \"barbecue sauce\", \"coleslaw\", \"cheddar cheese\"), never the dish's own name. " +
+            "Typical portions: main meat of a sandwich 4 to 6 oz, a second meat 2 oz, a meat on a plate 6 to 8 oz, cheese 1 oz or 1 slice, " +
+            "sauce or dressing 2 tbsp, slaw 1/2 cup, a bun 1. \"unit\" is one of oz, cup, tbsp, tsp, slice, piece, large, medium, small, " +
+            "or \"\" for a plain count."
+        val out = items(LocalAi.generate(context, system, user, 400))
+        val name = io.github.bags156.dailyfacts.food.MenuMatch.compact(dish)
+        return out.filter { io.github.bags156.dailyfacts.food.MenuMatch.compact(it.query) != name && (it.grams ?: 0.0) <= 1200.0 }
+            .map { it.copy(text = it.query.replaceFirstChar { c -> c.titlecase(Locale.US) }) }
+    }
+
+    private fun items(answer: String): List<ParsedItem> {
+        val arr = json(answer)?.optJSONArray("items") ?: return emptyList()
         return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val food = o.optString("food").trim().take(80)

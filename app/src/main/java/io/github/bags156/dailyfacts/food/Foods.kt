@@ -60,7 +60,7 @@ object Lookup {
      */
     suspend fun run(context: android.content.Context, text: String, status: (String) -> Unit = {}): LookupResult {
         status("Searching the food database…")
-        val db = Foods.get(context)
+        Foods.get(context)
         val label = LocalAi.engine.value.label
         var aiNote: String? = null
         var aiItems: List<ParsedItem>? = null
@@ -89,15 +89,21 @@ object Lookup {
                 }
             }
         }
-        status("Matching foods…")
         val parsed = aiItems ?: FoodParser.parse(text)
-        val found = parsed.map { p -> p to db.search(p.query, 6, p.unit) }
+        return match(context, parsed, aiItems != null, status).copy(aiNote = aiNote)
+    }
+
+    /** Foods with amounts to database entries; the on-device AI picks among close matches when [aiPick]. */
+    suspend fun match(context: Context, parsed: List<ParsedItem>, aiPick: Boolean, status: (String) -> Unit = {}): LookupResult {
+        status("Matching foods…")
+        val db = Foods.get(context)
+        val found = withContext(Dispatchers.Default) { parsed.map { p -> p to db.search(p.query, 6, p.unit) } }
         var items = found.filter { it.second.isNotEmpty() }.map { LookupItem(it.first, it.second) }
-        if (aiItems != null && items.any { it.candidates.size > 1 }) {
-            status("Picking the closest matches with $label…")
+        if (aiPick && LocalAi.ready && items.any { it.candidates.size > 1 }) {
+            status("Picking the closest matches with ${LocalAi.engine.value.label}…")
             val picks = AppScope.within(30_000) { AiTasks.pickMatches(context, items) }?.getOrNull()
             if (picks != null) items = items.mapIndexed { i, it -> it.copy(choice = (picks.getOrNull(i) ?: 0).coerceIn(0, it.candidates.lastIndex)) }
         }
-        return LookupResult(items, aiItems != null, found.filter { it.second.isEmpty() }.map { it.first.text }, aiNote)
+        return LookupResult(items, aiPick, found.filter { it.second.isEmpty() }.map { it.first.text })
     }
 }

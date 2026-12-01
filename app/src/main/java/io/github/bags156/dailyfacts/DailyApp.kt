@@ -19,6 +19,7 @@ class DailyApp : Application() {
         Diag.init(this)
         LocalAi.init(this)
         Barcodes.init(this)
+        io.github.bags156.dailyfacts.food.SearchKey.init(this)
         Reminders.scheduleAll(this)
         // Load the food table in the background now, so the first lookup doesn't wait for it.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { Foods.get(this@DailyApp) } }
