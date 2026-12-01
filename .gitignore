@@ -10,3 +10,4 @@ captures/
 .cxx/
 # never commit personal data exports
 daily-facts*.json
+__pycache__/
