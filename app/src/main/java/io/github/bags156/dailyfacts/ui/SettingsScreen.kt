@@ -1,5 +1,8 @@
 package io.github.bags156.dailyfacts.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
@@ -270,13 +273,104 @@ private fun ReminderSettings() {
                         }
                     })
                 }
+                ReminderStatus(slot)
             }
         }
-        Fine("Android may deliver a reminder a few minutes late to save battery. If OxygenOS battery optimization is strict for Daily Facts, reminders can be skipped.", Modifier.padding(top = 10.dp))
-        if (Reminders.SLOTS.any { Reminders.isOn(context, it) } && !Reminders.canNotify(context)) {
-            Text("Notifications are off for Daily Facts in Android settings, so reminders can't show.", color = c.cal, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+        val anyOn = Reminders.SLOTS.any { Reminders.isOn(context, it) }
+        if (!anyOn) {
+            Text("All reminders are off. Tap Off next to a meal to turn its reminder on.", color = c.cal, fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+        }
+        key(version) {
+            Reminders.ensureChannel(context)
+            val blocked = !Reminders.canNotify(context) || !Reminders.appNotificationsOn(context)
+            when {
+                anyOn && blocked -> Problem("Notifications are off for Daily Facts in Android settings, so reminders can't show.", "Notification settings") {
+                    context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+                anyOn && !Reminders.channelOn(context) -> Problem("The \"Meal reminders\" notification category is turned off in Android settings.", "Turn it on") {
+                    context.startActivity(
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID, "meals"),
+                    )
+                }
+            }
+            if (anyOn && !Reminders.batteryUnrestricted(context)) {
+                Problem(
+                    "Battery optimization is on for Daily Facts, and OxygenOS can hold reminders back. Let it run in the background; " +
+                        "on OnePlus, also check App info → Battery usage → Allow background activity.",
+                    "Allow",
+                ) {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}")))
+                    }.onFailure {
+                        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+                    }
+                }
+            }
+        }
+        SpacedRow(Modifier.padding(top = 10.dp)) {
+            InkButton("Send a test reminder", ghost = true, onClick = {
+                if (Reminders.canNotify(context) && Reminders.appNotificationsOn(context) && Reminders.channelOn(context)) {
+                    Reminders.test(context)
+                    Toasts.show("Sent. If nothing appeared, notifications are blocked somewhere in Android settings.")
+                } else {
+                    Toasts.show("Notifications are off for Daily Facts, so a reminder can't show.")
+                }
+                version++
+            })
+        }
+        Fine("Reminders skip a meal you've already logged that day. They check again when you come back to this tab.", Modifier.padding(top = 10.dp))
+    }
+    // Refresh the outcomes when coming back from Android settings.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) version++ }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
+    }
+}
+
+/** "Last: today 6:30 PM, skipped because dinner was already logged · Next: tomorrow 6:30 PM". */
+@Composable
+private fun ReminderStatus(slot: MealSlot) {
+    val c = LocalInk.current
+    val context = LocalContext.current
+    fun whenText(t: java.time.LocalDateTime): String {
+        val d = t.toLocalDate()
+        val today = java.time.LocalDate.now()
+        val day = when (d) {
+            today -> "today"
+            today.minusDays(1) -> "yesterday"
+            today.plusDays(1) -> "tomorrow"
+            else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEE MMM d", java.util.Locale.US))
+        }
+        return "$day ${Reminders.timeLabel(t.hour * 60 + t.minute)}"
+    }
+    val last = Reminders.last(context, slot)
+    val lastText = last?.let { l ->
+        "Last: ${whenText(l.at)}, " + when (l.outcome) {
+            Reminders.Outcome.Shown -> "sent"
+            Reminders.Outcome.Logged -> "skipped because ${slot.meal.lowercase()} was already logged"
+            Reminders.Outcome.Blocked -> "not shown because notifications were off"
+            Reminders.Outcome.Late -> "skipped because Android delivered it over 3 hours late"
         }
     }
+    val next = Reminders.next(context, slot)?.let { "Next: ${whenText(it)}" }
+    val text = listOfNotNull(lastText, next).joinToString(" · ")
+    if (text.isNotEmpty()) {
+        Text(
+            text, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp),
+            color = if (last?.outcome == Reminders.Outcome.Blocked || last?.outcome == Reminders.Outcome.Late) c.cal else c.mute,
+        )
+    }
+}
+
+/** Something stopping reminders, with the button that fixes it. */
+@Composable
+private fun Problem(text: String, action: String, onClick: () -> Unit) {
+    val c = LocalInk.current
+    Text(text, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 10.dp))
+    InkButton(action, ghost = true, modifier = Modifier.padding(top = 6.dp), onClick = { runCatching(onClick) })
 }
 
 @Composable

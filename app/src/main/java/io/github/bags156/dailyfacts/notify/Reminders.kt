@@ -62,6 +62,47 @@ object Reminders {
         Build.VERSION.SDK_INT < 33 ||
             ContextCompat.checkSelfPermission(c, "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
 
+    /** Notifications allowed for the app, and the "Meal reminders" category not turned off. */
+    fun appNotificationsOn(c: Context): Boolean = NotificationManagerCompat.from(c).areNotificationsEnabled()
+
+    fun channelOn(c: Context): Boolean =
+        c.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+
+    /** Battery optimization lets OxygenOS hold alarms back; exempting the app keeps reminders on time. */
+    fun batteryUnrestricted(c: Context): Boolean =
+        c.getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(c.packageName) ?: true
+
+    /** What happened the last time a reminder went off. */
+    enum class Outcome(val code: String) { Shown("shown"), Logged("logged"), Blocked("blocked"), Late("late") }
+
+    data class Last(val at: LocalDateTime, val outcome: Outcome)
+
+    private fun record(c: Context, s: MealSlot, o: Outcome) {
+        prefs(c).edit().putString("rem_${s.key}_last", "${LocalDateTime.now()}|${o.code}").apply()
+        android.util.Log.i("DailyFacts", "reminder ${s.meal}: ${o.code}")
+    }
+
+    fun last(c: Context, s: MealSlot): Last? {
+        val v = prefs(c).getString("rem_${s.key}_last", null) ?: return null
+        val at = runCatching { LocalDateTime.parse(v.substringBefore('|')) }.getOrNull() ?: return null
+        val o = Outcome.entries.firstOrNull { it.code == v.substringAfter('|') } ?: return null
+        return Last(at, o)
+    }
+
+    /** When this reminder goes off next, or null when it's off. */
+    fun next(c: Context, s: MealSlot): LocalDateTime? {
+        if (!isOn(c, s)) return null
+        val m = minutes(c, s)
+        val at = LocalDate.now().atTime(m / 60, m % 60)
+        return if (at.isAfter(LocalDateTime.now().plusSeconds(30))) at else at.plusDays(1)
+    }
+
+    /** A reminder right now for the next meal, to check that notifications get through. */
+    fun test(c: Context) {
+        val s = SLOTS.minByOrNull { next(c, it) ?: LocalDateTime.MAX } ?: SLOTS.first()
+        show(c, s, force = true)
+    }
+
     fun scheduleAll(c: Context) = SLOTS.forEach { schedule(c, it) }
 
     private fun pending(c: Context, s: MealSlot): PendingIntent =
@@ -82,7 +123,9 @@ object Reminders {
         var at = LocalDate.now().atTime(m / 60, m % 60)
         if (!at.isAfter(now.plusSeconds(30))) at = at.plusDays(1)
         val ms = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
+        // Exact, so battery savers can't push a lunch reminder to mid-afternoon.
+        val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, ms, pi)
     }
 
     /** The alarm went off: remind only if the meal isn't logged, then set tomorrow's. */
@@ -91,7 +134,12 @@ object Reminders {
         try {
             val m = minutes(c, s)
             val late = LocalDateTime.now().isAfter(LocalDate.now().atTime(m / 60, m % 60).plusHours(3))
-            if (force || (isOn(c, s) && !late)) show(c, s, force)
+            when {
+                force -> show(c, s, true)
+                !isOn(c, s) -> Unit
+                late -> record(c, s, Outcome.Late)
+                else -> show(c, s, false)
+            }
         } finally {
             schedule(c, s)
         }
@@ -101,14 +149,14 @@ object Reminders {
         val data = Repository.data.value
         val today = data.day(LocalDate.now().toString())
         if (!force && today.food.any { it.meal == s.meal }) {
-            android.util.Log.i("DailyFacts", "reminder ${s.meal}: already logged, skipped")
-            return
-        }
-        if (!canNotify(c)) {
-            android.util.Log.i("DailyFacts", "reminder ${s.meal}: notifications not allowed")
+            record(c, s, Outcome.Logged)
             return
         }
         ensureChannel(c)
+        if (!canNotify(c) || !appNotificationsOn(c) || !channelOn(c)) {
+            if (!force) record(c, s, Outcome.Blocked)
+            return
+        }
         val p = data.profile ?: Profile()
         val pl = plan(p, trend(data.weights).lastOrNull()?.avg ?: p.wt)
         val left = pl.budget + today.burned - today.eaten
@@ -135,11 +183,14 @@ object Reminders {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
         runCatching { NotificationManagerCompat.from(c).notify(s.requestCode, n) }
-            .onSuccess { android.util.Log.i("DailyFacts", "reminder ${s.meal}: shown") }
-            .onFailure { android.util.Log.e("DailyFacts", "reminder ${s.meal}: couldn't show", it) }
+            .onSuccess { if (!force) record(c, s, Outcome.Shown) else android.util.Log.i("DailyFacts", "reminder ${s.meal}: test shown") }
+            .onFailure {
+                android.util.Log.e("DailyFacts", "reminder ${s.meal}: couldn't show", it)
+                if (!force) record(c, s, Outcome.Blocked)
+            }
     }
 
-    private fun ensureChannel(c: Context) {
+    fun ensureChannel(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java) ?: return
         if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(
