@@ -27,7 +27,19 @@ data class DishEstimate(
     val byAi: Boolean,
     /** The menu offers a side or other choice that isn't included. */
     val choice: Boolean,
-)
+    /** Calories the restaurant itself lists for the dish, when it does. */
+    val listedKcal: Int? = null,
+) {
+    val kcal: Int get() = lookup.items.sumOf { it.food.toFood(it.resolved.grams, it.resolved.label, "").kcal }
+
+    /** Every part scaled so the total matches what the restaurant lists (portions are the unknown; the mix stays). */
+    fun matchListed(): DishEstimate {
+        val target = listedKcal ?: return this
+        val now = kcal.takeIf { it > 0 } ?: return this
+        val f = target.toDouble() / now
+        return copy(lookup = lookup.copy(items = lookup.items.map { it.withAmount((it.amount * f * 100).roundToInt() / 100.0) }))
+    }
+}
 
 object Dishes {
     /**
@@ -57,7 +69,7 @@ object Dishes {
         val used = parts ?: rules
         val result = if (used.isEmpty()) LookupResult(emptyList(), false, emptyList())
         else Lookup.match(context, used, parts != null, status)
-        return DishEstimate(dish, place, source, result.copy(aiNote = note), parts != null, DishParts.hasChoice(dish.description))
+        return DishEstimate(dish, place, source, result.copy(aiNote = note), parts != null, DishParts.hasChoice(dish.description), dish.kcal)
     }
 
     /**

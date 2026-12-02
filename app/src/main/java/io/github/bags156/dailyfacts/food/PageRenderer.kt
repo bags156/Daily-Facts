@@ -22,7 +22,8 @@ import kotlin.coroutines.resume
 object PageRenderer {
     private const val READ_TEXT =
         "(function(){try{window.scrollTo(0,document.body?document.body.scrollHeight:0);}catch(e){}" +
-            "return (document.title||'')+'\\u0001'+(document.body?document.body.innerText:'');})()"
+            "var l=[];try{var a=document.links;for(var i=0;i<a.length&&i<600;i++){l.push([a[i].href,(a[i].innerText||'').trim().slice(0,160)]);}}catch(e){}" +
+            "return JSON.stringify({t:document.title||'',x:document.body?document.body.innerText:'',l:l});})()"
 
     @SuppressLint("SetJavaScriptEnabled")
     suspend fun render(context: Context, url: String, timeoutMs: Long = 40_000): RenderedPage? = withContext(Dispatchers.Main) {
@@ -59,16 +60,20 @@ object PageRenderer {
                         wv.evaluateJavascript(READ_TEXT) { raw ->
                             if (!cont.isActive) return@evaluateJavascript
                             val s = runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull().orEmpty()
-                            val title = s.substringBefore('\u0001')
-                            val text = s.substringAfter('\u0001', "")
+                            val o = runCatching { org.json.JSONObject(s) }.getOrNull()
+                            val title = o?.optString("t").orEmpty()
+                            val text = o?.optString("x").orEmpty()
+                            val links = o?.optJSONArray("l")?.let { arr ->
+                                (0 until arr.length()).mapNotNull { i -> arr.optJSONArray(i)?.let { p -> p.optString(0) to p.optString(1) } }
+                            }.orEmpty()
                             polls++
                             stable = if (text.length == lastLength) stable + 1 else 0
                             lastLength = text.length
-                            last = RenderedPage(wv.url ?: url, title, text)
+                            last = RenderedPage(wv.url ?: url, title, text, links)
                             android.util.Log.i("DailyFacts", "render ${MenuSearch.host(url)} read $polls: ${text.length} chars, title \"${title.take(60)}\"")
                             // Done when the text has stopped growing for two reads, or after ~20 s of reading.
                             if ((text.length > 400 && stable >= 2) || polls >= 14) {
-                                cont.resume(RenderedPage(wv.url ?: url, title, text))
+                                cont.resume(RenderedPage(wv.url ?: url, title, text, links))
                             } else {
                                 handler.postDelayed({ poll() }, 1500)
                             }

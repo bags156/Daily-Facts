@@ -157,10 +157,11 @@ object FoodLog {
                 }
             }
             val key = SearchKey.key
-            if (key == null || d.isBlank()) {
-                ui.value = LogUi(menu = MenuUi(p, d, needsKey = key == null, note = if (d.isBlank()) "Type what you had, too." else null))
+            if (d.isBlank()) {
+                ui.value = LogUi(menu = MenuUi(p, d, note = "Type what you had, too."))
                 return@launch
             }
+            // With a key, the search service; without one, the app searches and browses on the phone itself.
             val found = runCatching { withContext(Dispatchers.IO) { MenuSearch.find(key, q, render(app)) { s -> busy(s) } } }
             found.onFailure { e ->
                 Diag.log("Menu search \"${p.take(30)}\" failed: ${e.message}")
@@ -173,6 +174,11 @@ object FoodLog {
                         else -> "The search didn't work (${e.message}). Check the connection, or share the menu page from your browser."
                     },
                 )
+            }
+            // Nothing found by browsing: offer the manual ways in.
+            found.getOrNull()?.takeIf { it.match == null && (it.page?.items?.isEmpty() ?: true) }?.let { f ->
+                ui.value = LogUi(menu = MenuUi(p, d, needsKey = key == null, note = f.note ?: "Couldn't find ${MenuSearch.titleCase(q.placeName)}'s menu online."))
+                return@launch
             }
             found.onSuccess { handleFind(app, it, p, d) }
         }

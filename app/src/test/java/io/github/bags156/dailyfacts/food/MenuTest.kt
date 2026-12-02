@@ -115,6 +115,40 @@ class MenuTest {
     }
 
     @Test
+    fun unwrapsSearchResultLinks() {
+        assertEquals("https://wrightsbbq.com/menu/", MenuSearch.unwrap("https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwrightsbbq.com%2Fmenu%2F&rut=abc"))
+        assertEquals("https://wrightsbbq.com/menu/", MenuSearch.unwrap("//duckduckgo.com/l/?uddg=https%3A%2F%2Fwrightsbbq.com%2Fmenu%2F"))
+        val b64 = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("https://wrightsbbq.com/".toByteArray())
+        assertEquals("https://wrightsbbq.com/", MenuSearch.unwrap("https://www.bing.com/ck/a?!&&p=abc&u=a1$b64&ntb=1"))
+        val hits = MenuSearch.hitsFromLinks(
+            listOf(
+                "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwrightsbbq.com%2F" to "Wright's Barbecue - Bentonville",
+                "https://duckduckgo.com/settings" to "Settings",
+                "https://www.facebook.com/wrightsbbq" to "Wright's BBQ | Facebook",
+                "https://duckduckgo.com/l/?uddg=https%3A%2F%2Fwrightsbbq.com%2F" to "Wright's Barbecue - Bentonville",
+                "https://www.yelp.com/biz/wrights-barbecue-bentonville" to "WRIGHT'S BARBECUE - Updated December 2026",
+            ),
+        )
+        assertEquals(listOf("https://wrightsbbq.com/", "https://www.yelp.com/biz/wrights-barbecue-bentonville"), hits.map { it.url })
+    }
+
+    @Test
+    fun readsCaloriesTheRestaurantLists() {
+        assertEquals(850, MenuMatch.calories("Woo Pig \$13.00 850 Cal"))
+        assertEquals(1250, MenuMatch.calories("Two Meat Plate 1,250 calories"))
+        assertEquals(650, MenuMatch.calories("Brisket Sandwich 650-900 cal"))
+        assertEquals(null, MenuMatch.calories("Woo Pig \$13.00"))
+        val text = "Woo Pig\n\$13.00 · 850 Cal\nPulled Pork Topped with Jalapeño Cheddar Sausage\nPumba\n\$19.00 · 1,400 Cal"
+        assertEquals(850, MenuMatch.listedCalories(text, "woopig"))
+        assertEquals(null, MenuMatch.listedCalories("Woo Pig\nPulled pork, slaw\n\$13.00\nPumba\n1,400 Cal", "woo pig"))
+        val html = """<script type="application/ld+json">{"@type":"MenuItem","name":"Woo Pig","description":"Pulled pork, sausage, slaw",
+            "offers":{"price":"13.00"},"nutrition":{"@type":"NutritionInformation","calories":"850 calories"}}</script>"""
+        assertEquals(850, MenuParser.parse(html, "https://x.example").items.single().kcal)
+        val f = MenuSearch.dishOn(MenuParser.fromText(text, "https://wrightsbbq.example/menu", "Wright's"), "woo pig")
+        assertEquals(850, f.listedKcal)
+    }
+
+    @Test
     fun knowsWhenASiteTurnsTheAppAway() {
         val check = MenuPage("https://order.toasttab.com/online/x", "Just a moment...", emptyList(), "order.toasttab.com\nVerifying you are human. This may take a few seconds.")
         assertTrue(MenuSearch.isBlocked(check))
@@ -195,6 +229,12 @@ class MenuTest {
             out.append("title: ${page.title}; items: ${page.items.size}; woo pig: ${f.match}\n")
             page.items.take(12).forEach { out.append("  - ${it.name} | ${it.price} | ${it.description.take(80)} | ${it.section}\n") }
         }
+        // Searching without a key, over plain HTTP (the phone also has its browser for this).
+        val (hits, text) = runBlocking { MenuSearch.browserSearch("wrights bbq bentonville ar menu woopig", null) {} }
+        out.append("== DuckDuckGo without a key: ${hits.size} results, ${text.length} chars\n")
+        hits.take(8).forEach { out.append("  - ${it.title} | ${it.url}\n") }
+        val found = runBlocking { MenuSearch.find(null, RestaurantQuery("woopig", "wrights bbq in bentonville ar"), null) {} }
+        out.append("find without a key: page ${found.page?.url} (${found.page?.items?.size} dishes), match ${found.match}, listed ${found.listedKcal}, note ${found.note}\n")
         File("build").mkdirs()
         File("build/menu-live.txt").writeText(out.toString())
         assertNotNull(out)

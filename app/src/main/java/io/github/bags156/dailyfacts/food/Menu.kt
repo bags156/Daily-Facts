@@ -12,6 +12,8 @@ data class MenuItem(
     val description: String = "",
     val price: String? = null,
     val section: String? = null,
+    /** Calories the restaurant lists for it, when it does. */
+    val kcal: Int? = null,
 )
 
 /** What was read from a menu page: the restaurant's name, its dishes, and the page's text. */
@@ -56,6 +58,7 @@ object MenuParser {
                 description = had.description.ifBlank { it.description },
                 price = had.price ?: it.price,
                 section = had.section ?: it.section,
+                kcal = had.kcal ?: it.kcal,
             )
         }
         return out.values.toList()
@@ -141,7 +144,18 @@ object MenuParser {
         val looksLikeDish = "menuitem" in type || (type.contains("item") && !type.contains("modifier")) || (hasPrice && desc.isNotBlank())
         if (!looksLikeDish) return null
         if ("menusection" in type || "restaurant" in type) return null
-        return MenuItem(decode(name), decode(stripTags(desc)).take(500), priceOf(o), section)
+        return MenuItem(decode(name), decode(stripTags(desc)).take(500), priceOf(o), section, caloriesOf(o) ?: MenuMatch.calories(desc))
+    }
+
+    /** schema.org "nutrition": {"calories": "850 calories"}, or a plain "calories" field. */
+    private fun caloriesOf(o: JSONObject): Int? {
+        val n = o.opt("nutrition")
+        val v = (n as? JSONObject)?.opt("calories") ?: o.opt("calories") ?: o.opt("kcal")
+        return when (v) {
+            is Number -> v.toInt()
+            is String -> Regex("""\d{1,4}""").find(v.replace(",", ""))?.value?.toIntOrNull()
+            else -> null
+        }?.takeIf { it in 1..4000 }
     }
 
     private fun priceOf(o: JSONObject): String? {
@@ -203,7 +217,7 @@ object MenuParser {
                     // "Woo Pig $13.00" then the description, or the description first and then the name? Toast puts it after.
                     val next = lines.getOrNull(i + 1)
                     val desc = next?.takeIf { isDescription(it) }
-                    out += MenuItem(inline.groupValues[1].trim(), desc.orEmpty(), inline.groupValues[2].replace(" ", ""), section)
+                    out += MenuItem(inline.groupValues[1].trim(), desc.orEmpty(), inline.groupValues[2].replace(" ", ""), section, MenuMatch.calories(line + " " + desc.orEmpty()))
                     if (desc != null) i++
                 }
                 isName(line) -> {
@@ -212,15 +226,15 @@ object MenuParser {
                     when {
                         next != null && PRICE_ONLY.matches(next) -> {
                             val desc = after?.takeIf { isDescription(it) && lines.getOrNull(i + 3)?.let { n -> !PRICE_ONLY.matches(n) } != false }
-                            out += MenuItem(line, desc.orEmpty(), PRICE.find(next)?.value, section)
+                            out += MenuItem(line, desc.orEmpty(), PRICE.find(next)?.value, section, MenuMatch.calories(next + " " + desc.orEmpty()))
                             i += if (desc != null) 2 else 1
                         }
                         next != null && isDescription(next) && after != null && PRICE_ONLY.matches(after) -> {
-                            out += MenuItem(line, next, PRICE.find(after)?.value, section)
+                            out += MenuItem(line, next, PRICE.find(after)?.value, section, MenuMatch.calories(next + " " + after))
                             i += 2
                         }
                         next != null && isDescription(next) && PRICE.find(next)?.let { it.range.last >= next.length - 12 } == true -> {
-                            out += MenuItem(line, next.substring(0, PRICE.find(next)!!.range.first).trim().trimEnd('.', ',', '-', '–').trim(), PRICE.find(next)?.value, section)
+                            out += MenuItem(line, next.substring(0, PRICE.find(next)!!.range.first).trim().trimEnd('.', ',', '-', '–').trim(), PRICE.find(next)?.value, section, MenuMatch.calories(next))
                             i++
                         }
                     }
@@ -334,6 +348,41 @@ object MenuMatch {
         val desc = lines.firstOrNull { l -> !Regex("""^\$?\d""").containsMatchIn(l) } ?: return null
         val cut = desc.split(Regex("""\s+[-–•]\s+|\$\d""")).first().trim()
         return cut.takeIf { it.length >= 8 && it.split(' ').size >= 2 }?.take(400)
+    }
+
+    private val CAL = Regex("""(?<![\d.$])(\d{1,2},\d{3}|\d{2,4})\s*(?:-\s*\d{2,4}\s*)?(?:cal\b|cals\b|calories\b|kcal\b)""", RegexOption.IGNORE_CASE)
+
+    /** "Woo Pig 850 Cal" -> 850. A range ("650-900 cal") gives its first number. */
+    fun calories(text: String): Int? = CAL.find(text)?.groupValues?.get(1)?.replace(",", "")?.toIntOrNull()?.takeIf { it in 10..4000 }
+
+    /**
+     * Calories listed right after a dish's name in a page's text, before the next dish starts:
+     * "Woo Pig $13.00 · 850 Cal · Pulled pork..." -> 850.
+     */
+    fun listedCalories(text: String, dish: String): Int? {
+        val target = compact(dish)
+        if (target.length < 3) return null
+        val sb = StringBuilder()
+        val map = ArrayList<Int>()
+        text.forEachIndexed { i, ch ->
+            val n = if (ch.code < 128) ch.lowercaseChar().toString() else compact(ch.toString())
+            n.forEach { c -> if (c in 'a'..'z' || c in '0'..'9') { sb.append(c); map += i } }
+        }
+        var from = 0
+        while (true) {
+            val at = sb.indexOf(target, from)
+            if (at < 0) return null
+            val start = map[at + target.length - 1] + 1
+            // The dish's own lines: up to the third line break or 300 characters.
+            var end = start
+            var breaks = 0
+            while (end < text.length && end - start < 300) {
+                if (text[end] == '\n' && ++breaks >= 3) break
+                end++
+            }
+            calories(text.substring(start, end))?.let { return it }
+            from = at + target.length
+        }
     }
 
     private fun levenshtein(a: String, b: String): Int {

@@ -63,9 +63,9 @@ scroll_down; shoot 07-menu-shared-2 2
 share "https://order.toasttab.com/online/wrights-bbq-new-location-208-ne-3rd-st"
 sleep 55
 scroll_down; scroll_down; shoot 07-toast 2
-# typed as a sentence, without a search key
+# typed as a sentence, without a search key: the app searches and browses by itself
 launch --es demo 1 --es tab today --es food "'went to wrights bbq in Bentonville AR and got the woopig'"
-sleep 30
+sleep 120
 scroll_down; scroll_down; shoot 09-restaurant-typed 2
 scroll_down; shoot 09-restaurant-typed-2 2
 

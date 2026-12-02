@@ -17,7 +17,7 @@ enum class SearchProvider(val label: String, val signup: String) {
 data class WebHit(val title: String, val url: String, val snippet: String, val pageText: String? = null)
 
 /** A page rendered like a browser would (scripts run), for menus that are built in the browser. */
-data class RenderedPage(val url: String, val title: String, val text: String)
+data class RenderedPage(val url: String, val title: String, val text: String, val links: List<Pair<String, String>> = emptyList())
 
 /** What looking for a dish turned up. */
 data class MenuFind(
@@ -28,6 +28,9 @@ data class MenuFind(
     /** Other dishes that match what was typed. */
     val others: List<MenuItem> = emptyList(),
     val note: String? = null,
+    /** Calories the restaurant lists for the dish, and where. */
+    val listedKcal: Int? = null,
+    val listedOn: String? = null,
 )
 
 /**
@@ -160,11 +163,86 @@ object MenuSearch {
     fun dishOn(page: MenuPage, dish: String): MenuFind {
         if (dish.isBlank()) return MenuFind(page, null)
         val found = MenuMatch.best(page.items, dish)
-        if (found.isNotEmpty()) return MenuFind(page, found.first(), found.drop(1).take(4))
+        if (found.isNotEmpty()) {
+            val m = found.first()
+            val kcal = m.kcal ?: MenuMatch.listedCalories(page.text, m.name)
+            return MenuFind(page, m.copy(kcal = kcal), found.drop(1).take(4), listedKcal = kcal, listedOn = kcal?.let { page.host })
+        }
         MenuMatch.around(page.text, dish)?.let { desc ->
-            return MenuFind(page, MenuItem(titleCase(dish), desc))
+            val kcal = MenuMatch.listedCalories(page.text, dish)
+            return MenuFind(page, MenuItem(titleCase(dish), desc, kcal = kcal), listedKcal = kcal, listedOn = kcal?.let { page.host })
         }
         return MenuFind(page, null)
+    }
+
+    /* ---------- searching like a person, in a browser ---------- */
+
+    /** Search pages the app can read, in the order it tries them. */
+    private val ENGINES = listOf(
+        "DuckDuckGo" to "https://html.duckduckgo.com/html/?q=",
+        "Bing" to "https://www.bing.com/search?q=",
+        "Brave Search" to "https://search.brave.com/search?q=",
+    )
+    private val ENGINE_HOSTS = listOf("duckduckgo.com", "bing.com", "microsoft.com", "msn.com", "brave.com", "google.", "gstatic.com", "youtube.com")
+
+    /** A search result's real address: DuckDuckGo and Bing wrap results in redirect links. */
+    fun unwrap(href: String): String? {
+        val h = href.trim().let { if (it.startsWith("//")) "https:$it" else it }
+        if (!h.startsWith("http")) return null
+        val uri = runCatching { java.net.URI(h) }.getOrNull() ?: return null
+        val q = uri.rawQuery.orEmpty().split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        q["uddg"]?.let { return java.net.URLDecoder.decode(it, "UTF-8") }
+        if (uri.host.orEmpty().endsWith("bing.com") && uri.path.orEmpty().startsWith("/ck/")) {
+            val u = q["u"]?.removePrefix("a1")?.trimEnd('=') ?: return null
+            return runCatching { String(java.util.Base64.getUrlDecoder().decode(u + "=".repeat((4 - u.length % 4) % 4))) }.getOrNull()
+        }
+        if (uri.host.orEmpty().contains("google.") && uri.path == "/url") q["q"]?.let { return java.net.URLDecoder.decode(it, "UTF-8") }
+        return h
+    }
+
+    /** Result links from a search page's links, in the page's order, without the engine's own pages. */
+    fun hitsFromLinks(links: List<Pair<String, String>>): List<WebHit> {
+        val seen = HashSet<String>()
+        return links.mapNotNull { (href, text) ->
+            val u = unwrap(href) ?: return@mapNotNull null
+            val h = host(u)
+            if (ENGINE_HOSTS.any { it in h } || SKIP_HOSTS.any { it in u } || text.isBlank() || text.length < 3) return@mapNotNull null
+            if (!seen.add(u.substringBefore('#'))) return@mapNotNull null
+            WebHit(text.lines().first().trim(), u, "")
+        }
+    }
+
+    /** Links from raw HTML, for search pages read over plain HTTP. */
+    fun linksFromHtml(html: String, base: String): List<Pair<String, String>> =
+        Regex("""<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).findAll(html)
+            .mapNotNull { m ->
+                val href = MenuParser.decode(m.groupValues[1]).let { if (it.startsWith("//")) "https:$it" else it }
+                runCatching { Web.resolve(base, href) }.getOrNull()?.let { it to MenuParser.htmlToText(m.groupValues[2]).trim() }
+            }
+            .toList()
+
+    /**
+     * Searches without a key, the way you would: a search page in a browser on the phone (DuckDuckGo, then Bing,
+     * then Brave Search if one shows a robot check). Returns the results and the search page's own text, whose
+     * snippets often quote the menu.
+     */
+    suspend fun browserSearch(query: String, render: (suspend (String) -> RenderedPage?)?, status: (String) -> Unit): Pair<List<WebHit>, String> {
+        for ((i, e) in ENGINES.withIndex()) {
+            val (name, base) = e
+            val url = base + Web.encode(query)
+            status("Searching $name for the menu…")
+            // DuckDuckGo's plain page usually answers a direct request; the others, and DuckDuckGo when it hesitates, go through the browser.
+            if (i == 0) {
+                runCatching { Web.get(url, timeoutMs = 12_000) }.getOrNull()?.let { r ->
+                    val hits = hitsFromLinks(linksFromHtml(r.body, r.url))
+                    if (hits.size >= 3) return hits to MenuParser.htmlToText(r.body)
+                }
+            }
+            val page = render?.invoke(url) ?: continue
+            val hits = hitsFromLinks(page.links)
+            if (hits.size >= 3) return hits to page.text
+        }
+        return emptyList<WebHit>() to ""
     }
 
     /**
@@ -172,15 +250,22 @@ object MenuSearch {
      * checked first; then the likeliest menu pages are read directly.
      */
     suspend fun find(
-        key: String,
+        key: String?,
         place: RestaurantQuery,
         render: (suspend (String) -> RenderedPage?)?,
         status: (String) -> Unit = {},
     ): MenuFind {
-        val provider = SearchProvider.forKey(key)
-        status("Searching ${provider.label} for ${titleCase(place.placeName)}'s menu…")
         val query = listOf(place.placeName, place.city, "menu", place.dish).filter { it.isNotBlank() }.joinToString(" ")
-        val hits = webSearch(key, query).filterNot { h -> SKIP_HOSTS.any { it in h.url } }
+        val hits: List<WebHit>
+        if (key != null) {
+            status("Searching ${SearchProvider.forKey(key).label} for ${titleCase(place.placeName)}'s menu…")
+            hits = webSearch(key, query).filterNot { h -> SKIP_HOSTS.any { it in h.url } }
+        } else {
+            val (found, resultsText) = browserSearch(query, render, status)
+            if (found.isEmpty()) return MenuFind(null, null, note = "The web searches showed a robot check or found nothing for \"$query\".")
+            // The results page itself first: its snippets often quote the dish's description.
+            hits = listOf(WebHit(RESULTS, found.first().url, resultsText)) + found
+        }
         if (hits.isEmpty()) return MenuFind(null, null, note = "The search found nothing for \"$query\".")
 
         val nameKey = MenuMatch.compact(place.placeName).take(8)
@@ -191,20 +276,20 @@ object MenuSearch {
             MENU_HOSTS.any { it in h.url } || listOf("doordash", "ubereats", "grubhub", "yelp", "tripadvisor").any { it in h.url } -> 3
             else -> 4
         }
-        val ordered = hits.sortedBy { rank(it) }
+        val ordered = hits.withIndex().sortedWith(compareBy({ if (it.value.title == RESULTS) -1 else rank(it.value) }, { it.index })).map { it.value }
 
         // 1) What the search service already returned.
         var fallback: MenuFind? = null
         for (h in ordered) {
             val text = listOfNotNull(h.pageText, h.snippet).joinToString("\n")
-            val page = MenuParser.fromText(text, h.url, MenuParser.cleanTitle(h.title))
+            val page = MenuParser.fromText(text, h.url, if (h.title == RESULTS) titleCase(place.placeName) else MenuParser.cleanTitle(h.title))
             val f = dishOn(page, place.dish)
             if (f.match != null && f.match.description.isNotBlank()) return f
             if (f.match != null && fallback?.match == null) fallback = f
             if (fallback == null && page.items.size >= 4) fallback = f
         }
         // 2) Read the likeliest menu pages.
-        for ((i, h) in ordered.filter { rank(it) <= 3 }.take(3).withIndex()) {
+        for ((i, h) in ordered.filter { it.title != RESULTS && rank(it) <= 3 }.take(3).withIndex()) {
             val page = readMenu(h.url, if (i == 0) render else null, status)
             val f = dishOn(page, place.dish)
             if (f.match != null && f.match.description.isNotBlank()) return f
@@ -213,6 +298,8 @@ object MenuSearch {
         }
         return fallback ?: MenuFind(null, null, note = "Couldn't find ${titleCase(place.placeName)}'s menu in the search results.")
     }
+
+    private const val RESULTS = "Search results"
 
     fun host(url: String): String = runCatching { java.net.URI(url).host.removePrefix("www.") }.getOrNull() ?: url
 

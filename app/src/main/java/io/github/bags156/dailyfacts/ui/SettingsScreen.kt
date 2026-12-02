@@ -399,8 +399,9 @@ private fun RestaurantSettings() {
     var draft by remember { mutableStateOf("") }
     Panel("Restaurant menus") {
         Fine(
-            "Share a restaurant's menu page from your browser to Daily Facts and it estimates the dish you pick. That needs no account. " +
-                "To find menus from inside the app (\"went to Wright's BBQ and got the Woo Pig\"), add a key for a web search service.",
+            "Type \"went to Wright's BBQ and got the Woo Pig\" and the app searches the web on your phone (DuckDuckGo, then Bing or Brave Search), " +
+                "opens the menu, and finds the dish: no account needed. Search pages sometimes show a robot check, so a key for a web search " +
+                "service is optional and more reliable. You can always share a menu page from your browser instead.",
             Modifier.padding(top = 4.dp),
         )
         val s = saved

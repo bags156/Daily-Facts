@@ -73,13 +73,10 @@ internal fun RestaurantCard(m: MenuUi, busy: Boolean) {
         m.note?.let { Text(it, color = c.cal, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }
 
         if (m.needsKey && m.page == null) {
-            if (m.note == null) {
-                Fine(
-                    "To find the menu from here, add a free web search key in Settings. Or open the menu in your browser and use " +
-                        "Share → Daily Facts: the app reads the dish's description and estimates it.",
-                    Modifier.padding(top = 8.dp),
-                )
-            }
+            Fine(
+                "You can open the menu in your browser and use Share → Daily Facts instead. A web search key in Settings also finds menus more reliably.",
+                Modifier.padding(top = 8.dp),
+            )
             SpacedRow(Modifier.padding(top = 8.dp)) {
                 InkButton("Search in browser", ghost = true, onClick = {
                     val q = RestaurantQuery(dish, place).let { listOf(it.placeName, it.city, "menu").filter { s -> s.isNotBlank() }.joinToString(" ") }
@@ -89,8 +86,9 @@ internal fun RestaurantCard(m: MenuUi, busy: Boolean) {
             }
         } else if (m.page == null && !busy && m.note == null) {
             Fine(
-                if (hasKey) "Searches the web for the menu, then estimates the dish from its description. You can also paste a menu link, or share a menu page from your browser to Daily Facts."
-                else "Paste a menu link above, or open the menu in your browser and use Share → Daily Facts. Add a web search key in Settings to search from here.",
+                (if (hasKey) "Searches the web with your key" else "Searches the web on your phone, opens the restaurant's menu") +
+                    " and finds the dish. If the restaurant lists its calories, you'll see them; otherwise the app estimates from the description. " +
+                    "You can also paste a menu link, or share a menu page from your browser to Daily Facts.",
                 Modifier.padding(top = 8.dp),
             )
         }
@@ -124,7 +122,9 @@ private fun MenuRow(item: MenuItem, enabled: Boolean, onPick: () -> Unit) {
         Rule(1.dp, c.edge)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text(item.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-            item.price?.let { Text(it, fontSize = 14.sp, color = c.mute, modifier = Modifier.padding(start = 8.dp)) }
+            listOfNotNull(item.kcal?.let { "${fmt(it)} cal" }, item.price).takeIf { it.isNotEmpty() }?.let {
+                Text(it.joinToString(" · "), fontSize = 14.sp, color = c.mute, modifier = Modifier.padding(start = 8.dp))
+            }
         }
         if (item.description.isNotBlank()) {
             Text(item.description, fontSize = 13.sp, lineHeight = 17.sp, color = c.mute, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -150,6 +150,16 @@ internal fun DishCard(e: DishEstimate, meal: String, busy: Boolean, hasMenu: Boo
             Text("Estimate", fontWeight = FontWeight.Black, fontSize = 18.sp, modifier = Modifier.weight(1f))
             Text("≈ ${fmt(total.kcal)} cal · ${fmt(total.protein)} g protein", fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
+        e.listedKcal?.let { listed ->
+            val off = kotlin.math.abs(total.kcal - listed) > maxOf(25, listed / 20)
+            Text(
+                "${e.source ?: "The menu"} lists ${fmt(listed)} calories for this" + if (off) "." else ", and the parts below match it.",
+                fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            if (off) {
+                InkButton("Use the listed ${fmt(listed)}", ghost = true, modifier = Modifier.padding(top = 6.dp), enabled = !busy, onClick = { FoodLog.setDish(e.matchListed()) })
+            }
+        }
         LookupRows(
             e.lookup, meal,
             onChange = { FoodLog.setDish(e.copy(lookup = it)) },
@@ -168,9 +178,13 @@ internal fun DishCard(e: DishEstimate, meal: String, busy: Boolean, hasMenu: Boo
             InkButton("Add", ghost = true, enabled = !busy && extra.isNotBlank(), onClick = { FoodLog.addToDish(context, extra); extra = "" })
         }
         Fine(
-            (if (e.byAi) "Parts read on the phone by on-device AI" else "Parts worked out from the menu description") +
-                " with typical restaurant portions; nutrients from USDA FoodData Central. Restaurants don't publish weights, so this is " +
-                "likely within 25–30%. Use − + if yours was bigger or smaller.",
+            if (e.listedKcal != null && kotlin.math.abs(total.kcal - e.listedKcal) <= maxOf(25, e.listedKcal / 20)) {
+                "Calories from the restaurant; protein, vitamins and minerals estimated from the parts with USDA FoodData Central, so treat those as rough."
+            } else {
+                (if (e.byAi) "Parts read on the phone by on-device AI" else "Parts worked out from the menu description") +
+                    " with typical restaurant portions; nutrients from USDA FoodData Central. Restaurants don't publish weights, so this is " +
+                    "likely within 25–30%. Use − + if yours was bigger or smaller."
+            },
             Modifier.padding(top = 10.dp),
         )
         e.lookup.aiNote?.let { Fine(it, Modifier.padding(top = 6.dp), color = c.cal) }
