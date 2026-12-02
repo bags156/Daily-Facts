@@ -319,7 +319,7 @@ private fun ReminderSettings() {
                 version++
             })
         }
-        Fine("Reminders skip a meal you've already logged that day. They check again when you come back to this tab.", Modifier.padding(top = 10.dp))
+        Fine("Reminders skip a meal you've already logged that day.", Modifier.padding(top = 10.dp))
     }
     // Refresh the outcomes when coming back from Android settings.
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
