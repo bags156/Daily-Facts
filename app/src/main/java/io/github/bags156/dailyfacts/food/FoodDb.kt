@@ -106,7 +106,7 @@ class FoodDb(val foods: List<DbFood>) {
         val headForms = headNoun?.let { (SYNONYMS[it] ?: emptyList()).toSet() + it }.orEmpty()
         val cooking = qs.any { it in COOKING }
         // Household units favor foods that come in them ("medium" fries); weights say nothing about the food.
-        val hint = unitHint?.lowercase()?.takeIf { it !in setOf("g", "kg", "oz", "lb", "ml", "l") }?.let {
+        val hint = unitHint?.lowercase()?.takeIf { it !in setOf("g", "kg", "oz", "lb", "ml", "l", "fl oz") }?.let {
             when (it) { "tbsp" -> "tablespoon"; "tsp" -> "teaspoon"; else -> it }
         }
         val hintShort = when (hint) { "tablespoon" -> "tbsp"; "teaspoon" -> "tsp"; else -> hint }
@@ -114,7 +114,8 @@ class FoodDb(val foods: List<DbFood>) {
             val m = matched.getValue(d)
             val coverage = m.toDouble() / q.size
             var s = base * (0.3 + 0.7 * coverage * coverage)
-            val extra = docTokens[d].size - m - neutralCount[d]
+            // Filler words ("whole", "plain") don't count against a food, unless you typed them (then they matched).
+            val extra = docTokens[d].size - m - (if (neutralCount[d] > 0) docTokens[d].count { it in NEUTRAL && it !in qs } else 0)
             s /= 1 + 0.07 * extra.coerceAtLeast(0)
             val head = headTokens[d]
             when {

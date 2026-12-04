@@ -190,9 +190,18 @@ private fun AiSettings() {
 
         if (engine != AiEngine.Off) {
             SettingRow(
-                "Read food descriptions", "Let the model split what you type into foods and pick matches. Off: plain database search, which is quicker.",
+                "Read food descriptions",
+                "Let the model split what you type into foods and pick matches. Simple entries the database matches word for word (\"fried egg\", \"banana\") skip it either way. Off: plain database search, which is quicker.",
                 lookups, onOn = { lookups = true; LocalAi.setUseForLookups(true) }, onOff = { lookups = false; LocalAi.setUseForLookups(false) },
             )
+            if (engine == AiEngine.Gemma) {
+                var preload by remember { mutableStateOf(LocalAi.gemmaPreload) }
+                SettingRow(
+                    "Load Gemma when the app opens",
+                    "Gets the model into memory in the background, so lookups don't wait for it. Uses about 3 GB of memory while the app is open; Android may still close the app (and unload it) once you leave.",
+                    preload, onOn = { preload = true; LocalAi.setGemmaPreload(true); LocalAi.warmUp(context) }, onOff = { preload = false; LocalAi.setGemmaPreload(false) },
+                )
+            }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text("Test the model", fontWeight = FontWeight.Black, fontSize = 16.sp)

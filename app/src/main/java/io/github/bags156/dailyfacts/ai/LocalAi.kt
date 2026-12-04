@@ -75,6 +75,20 @@ object LocalAi {
 
     fun setUseForLookups(on: Boolean) = prefs.edit().putBoolean("aiLookups", on).apply()
 
+    /** Load Gemma 4 when the app opens, so it's ready by the time you've typed. Android may close the app (and unload it) in the background. */
+    val gemmaPreload: Boolean get() = prefs.getBoolean("gemmaPreload", true)
+
+    fun setGemmaPreload(on: Boolean) = prefs.edit().putBoolean("gemmaPreload", on).apply()
+
+    /** Called when the app comes to the front. */
+    fun warmUp(context: Context) {
+        if (engine.value != AiEngine.Gemma || !ready || !useForLookups || !gemmaPreload || GemmaEngine.loaded || fake != null) return
+        AppScope.scope.launch {
+            runCatching { GemmaEngine.warm(context.applicationContext) }
+                .onFailure { Diag.log("Gemma 4 couldn't load ahead of time: ${it.message}") }
+        }
+    }
+
     val nanoFast: Boolean get() = prefs.getBoolean("nanoFast", false)
     val nanoPreview: Boolean get() = prefs.getBoolean("nanoPreview", false)
 

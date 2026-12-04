@@ -84,6 +84,43 @@ object FoodParser {
         }
     }
 
+    /** Espresso drinks the database doesn't list, as espresso and milk in fluid ounces per drink. */
+    private val RECIPES = mapOf(
+        "cortado" to (2.0 to 2.0), "gibraltar" to (2.0 to 2.0), "flat white" to (2.0 to 4.0), "piccolo" to (1.0 to 3.0),
+    )
+    private val MILKS = mapOf(
+        "oat" to "oat milk", "almond" to "almond milk", "soy" to "soy milk", "coconut" to "coconut milk beverage",
+        "skim" to "skim milk", "nonfat" to "skim milk", "fat-free" to "skim milk", "2%" to "reduced fat milk", "1%" to "low fat milk",
+        "whole" to "whole milk",
+    )
+    private val COUNT_WORDS = mapOf("a" to 1.0, "an" to 1.0, "one" to 1.0, "two" to 2.0, "three" to 3.0)
+    private val RECIPE = Regex(
+        """(?:\b(\d+(?:\.\d+)?|a|an|one|two|three)\s+)?(?:\b(oat|almond|soy|coconut|skim|nonfat|fat-free|2%|1%|whole)\s+(?:milk\s+)?)?\b(cortado|gibraltar|flat white|piccolo)(?:e?s)?\b""" +
+            """(?:\s+(?:with|w/)\s+(oat|almond|soy|coconut|skim|nonfat|fat-free|2%|1%|whole)\s+milk)?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Takes espresso drinks the database doesn't have out of the text, as their parts: "cortado" -> 2 fl oz espresso
+     * and 2 fl oz whole milk ("oat milk cortado" uses oat milk). Returns what's left to read, and those parts.
+     */
+    fun drinkRecipes(text: String): Pair<String, List<ParsedItem>> {
+        val parts = ArrayList<ParsedItem>()
+        val rest = RECIPE.replace(text) { m ->
+            val n = m.groupValues[1].lowercase().let { COUNT_WORDS[it] ?: it.toDoubleOrNull() } ?: 1.0
+            val drink = m.groupValues[3].lowercase()
+            val (espresso, milk) = RECIPES[drink] ?: return@replace m.value
+            val milkKind = MILKS[(m.groupValues[2].ifEmpty { m.groupValues[4] }).lowercase()] ?: "whole milk"
+            parts += ParsedItem(drink, "espresso", espresso * n, "fl oz", gramsFor(espresso * n, "fl oz"))
+            parts += ParsedItem(drink, milkKind, milk * n, "fl oz", gramsFor(milk * n, "fl oz"))
+            " "
+        }
+        // Joining words left behind: "cortado and a croissant" -> "a croissant".
+        val cleaned = rest.replace(Regex("""^[\s,;]*(?:and|&|with|plus)?\s*|\s*(?:and|&|with|plus)?[\s,;]*$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+(?:and|&)\s+(?:and|&)\s+""", RegexOption.IGNORE_CASE), " and ").trim()
+        return cleaned to parts
+    }
+
     /** Egg styles to the cooking word the database uses: "eggs over easy" -> "eggs fried". */
     fun normalizeCooking(s: String): String =
         s.replace(Regex("""\bover[- ](easy|medium|hard|well)\b|\bsunny[- ]side[- ]up\b""", RegexOption.IGNORE_CASE), "fried")

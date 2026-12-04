@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
         Nav.rollToday()
         lifecycleScope.launch {
             LocalAi.refresh(this@MainActivity)
+            LocalAi.warmUp(this@MainActivity)
             Repository.syncSteps(this@MainActivity)
             Repository.syncSleep(this@MainActivity)
         }

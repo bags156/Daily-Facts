@@ -60,7 +60,38 @@ object Lookup {
      */
     suspend fun run(context: android.content.Context, text: String, status: (String) -> Unit = {}): LookupResult {
         status("Searching the food database…")
-        Foods.get(context)
+        val db = Foods.get(context)
+        // Coffee drinks the database doesn't list become their parts ("cortado": espresso and milk), without asking the AI.
+        val (rest, recipe) = FoodParser.drinkRecipes(text)
+        if (recipe.isNotEmpty()) {
+            val drinks = match(context, recipe, false, status)
+            if (rest.isBlank()) return drinks
+            val other = read(context, db, rest, status)
+            return other.copy(items = drinks.items + other.items, missing = drinks.missing + other.missing)
+        }
+        return read(context, db, text, status)
+    }
+
+    /**
+     * Simple entries the database already matches word for word ("banana", "fried egg", "2 slices pizza") skip the
+     * AI: it adds a wait (and, for Gemma, loading it) without improving the match.
+     */
+    private suspend fun plainIsEnough(db: FoodDb, text: String): List<ParsedItem>? {
+        if (Regex("""\b(i|i'm|we|my|had|ate|got|for|then|also|some)\b""", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
+        val parsed = FoodParser.parse(text)
+        if (parsed.isEmpty() || parsed.size > 4) return null
+        val ok = withContext(Dispatchers.Default) {
+            parsed.all { p ->
+                val words = FoodDb.tokens(p.query)
+                val top = db.search(p.query, 1, p.unit).firstOrNull()
+                words.isNotEmpty() && top != null && FoodDb.coverage(top.description, p.query) >= words.size
+            }
+        }
+        return if (ok) parsed else null
+    }
+
+    private suspend fun read(context: android.content.Context, db: FoodDb, text: String, status: (String) -> Unit): LookupResult {
+        plainIsEnough(db, text)?.let { return match(context, it, false, status) }
         val label = LocalAi.engine.value.label
         var aiNote: String? = null
         var aiItems: List<ParsedItem>? = null

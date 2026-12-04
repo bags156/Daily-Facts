@@ -90,6 +90,11 @@ object GemmaEngine {
         }
     }
 
+    /** Loads the model now, so the next lookup doesn't wait for it. Does nothing when it's already loaded. */
+    suspend fun warm(context: Context) = withContext(Dispatchers.IO) {
+        lock.withLock { if (engine == null && installed(context)) engine = open(context) }
+    }
+
     /** GPU first (fast on Snapdragon), CPU if the GPU path won't start. Loading takes a few seconds. */
     private fun open(context: Context): Engine {
         val path = modelFile(context).absolutePath
