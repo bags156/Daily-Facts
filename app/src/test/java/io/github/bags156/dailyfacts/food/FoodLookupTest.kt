@@ -133,4 +133,17 @@ class FoodLookupTest {
         assertEquals("Hard seltzer", hard.name)
         assertEquals(0.0, hard.waterOz, 0.0)
     }
+
+    @Test
+    fun aSaladIsLettuceNotDressing() {
+        if (db == null) return
+        for (t in listOf("salad", "1 bowl salad", "side salad", "a garden salad")) {
+            val (name, r) = lookup(t).single()
+            assertTrue("$t -> $name", name.startsWith("Lettuce, salad"))
+            assertTrue("$t -> ${r.grams} g", r.grams < 300)
+        }
+        assertTrue(lookup("chicken salad").single().first.startsWith("Chicken or turkey salad"))
+        assertTrue(lookup("salad dressing").single().first.startsWith("Salad dressing"))
+        assertTrue(lookup("pepperoni pizza").single().first.startsWith("Pizza with pepperoni"))
+    }
 }

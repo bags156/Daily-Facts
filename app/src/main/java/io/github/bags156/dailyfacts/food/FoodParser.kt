@@ -138,7 +138,7 @@ object FoodParser {
      * matches any egg. Looks at the few words before the food's name in what you typed.
      */
     fun keepCooking(item: ParsedItem, typed: String): ParsedItem {
-        val query = normalizeCooking(item.query)
+        val query = normalizeDish(item.query)
         val head = FoodDb.tokens(query).lastOrNull() ?: return item.copy(query = query)
         // Only the words of this food's own part of the sentence: "grilled chicken and rice" gives rice nothing.
         val parts = normalizeCooking(typed).lowercase()
@@ -152,8 +152,18 @@ object FoodParser {
         return item.copy(query = "$prefix $query", text = if (add.all { it in item.text.lowercase() }) item.text else "$prefix ${item.text}")
     }
 
+    /** A plain green salad, as USDA names it ("salad" alone would match salad dressing or coleslaw). */
+    private val GREEN_SALAD = Regex("""^(?:(?:a|an|one|1|small|large|big|my)\s+)*(?:side|green|garden|house|tossed|mixed green|mixed|dinner|simple|lettuce)?\s*salads?$""", RegexOption.IGNORE_CASE)
+
+    fun normalizeDish(s: String): String {
+        val t = normalizeCooking(s).trim()
+        val m = Regex("""^((?:\d+(?:[./]\d+)?|a|an|one)\s+(?:(?:bowls?|cups?|plates?|servings?)\s+(?:of\s+)?)?)?(.*)$""", RegexOption.IGNORE_CASE).find(t) ?: return t
+        val (lead, rest) = m.groupValues[1] to m.groupValues[2]
+        return if (GREEN_SALAD.matches(rest.trim())) "${lead}lettuce salad with assorted vegetables including tomatoes" else t
+    }
+
     fun parseOne(piece: String): ParsedItem? {
-        var s = normalizeCooking(piece.trim().removePrefix("had ").removePrefix("ate ").removePrefix("some ").trim())
+        var s = normalizeDish(piece.trim().removePrefix("had ").removePrefix("ate ").removePrefix("some ").trim())
         if (s.isBlank()) return null
         var amount: Double? = null
         var unit: String? = null

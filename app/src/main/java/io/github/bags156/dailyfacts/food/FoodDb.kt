@@ -63,6 +63,9 @@ class FoodDb(val foods: List<DbFood>) {
     private val withoutSauce: BooleanArray = BooleanArray(foods.size) { i -> "without sauce" in foods[i].description.lowercase() }
     /** Words outside "on white bun", "with cheese", "in sauce": what the food is rather than what comes with it. */
     private val mainTokens: List<Set<String>> = foods.map { mainWords(stripQualifiers(it.description)) }
+
+    /** What the food is, by its name's last noun before "with"/"on": "Salad dressing" -> dressing, "Pizza with pepperoni" -> pizza. */
+    private val docNoun: Array<String?> = Array(foods.size) { i -> nounOf(stripQualifiers(foods[i].description)) }
     private val fruitOrVeg: BooleanArray = BooleanArray(foods.size) { i ->
         val c = foods[i].category.lowercase()
         listOf("fruit", "apple", "banana", "berr", "citrus", "melon", "grape", "peach", "pear").any { it in c }
@@ -128,6 +131,9 @@ class FoodDb(val foods: List<DbFood>) {
             repeat(docSeq[d].zipWithNext().count { it in bigrams }) { s *= 1.15 }
             if (q.size >= 2 && containsRun(docSeq[d], q)) s *= 1.3
             if (headForms.isNotEmpty() && headForms.none { it in mainTokens[d] }) s *= 0.45
+            // The food's own name ends in a different noun: "Salad dressing" is a dressing, "Chicken salad" a salad.
+            val noun = docNoun[d]
+            if (headForms.isNotEmpty() && noun != null && noun !in headForms && headTokens[d].any { it in headForms } && headSeq[d] != q) s *= 0.5
             val f = foods[d]
             if (f.survey) s *= 1.15
             if (NFS.containsMatchIn(f.description)) s *= 1.12
@@ -242,6 +248,16 @@ class FoodDb(val foods: List<DbFood>) {
                 val words = part.replace(NON_WORD, " ").split(' ').filter { it.isNotBlank() }
                 tokens(words.takeWhile { it !in PREPOSITIONS }.joinToString(" "))
             }.toSet()
+
+        /** Words that name how a dish is served, not what it is ("Ramen bowl" is ramen). */
+        private val SERVING_WORDS = setOf("bowl", "plate", "platter", "combo", "meal", "dinner", "nfs", "ns", "type", "style")
+
+        fun nounOf(description: String): String? {
+            // "Big Mac (McDonalds)": the brand in brackets isn't the food.
+            val first = description.lowercase().substringBefore(',').replace(Regex("""\(.*?\)"""), " ")
+            val words = first.replace(NON_WORD, " ").split(' ').filter { it.isNotBlank() }.takeWhile { it !in PREPOSITIONS }
+            return tokens(words.joinToString(" ")).lastOrNull { it !in SERVING_WORDS }
+        }
 
         /** True when [run] appears in [seq] as consecutive words. */
         fun containsRun(seq: List<String>, run: List<String>): Boolean =
