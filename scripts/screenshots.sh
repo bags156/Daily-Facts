@@ -89,6 +89,22 @@ for mode in light dark; do
   shoot "02-progress-$mode" 6
   scroll_down; shoot "02-progress-$mode-2" 2
   scroll_down; shoot "02-progress-$mode-3" 2
+  launch --es demo 1 --es tab meals
+  shoot "10-meals-$mode" 16
+  scroll_down; shoot "10-meals-$mode-2" 2
+  scroll_down; shoot "10-meals-$mode-3" 2
+  scroll_down; shoot "10-meals-$mode-4" 2
+  launch --es demo 1 --es tab meals --es meals list
+  shoot "10-meals-$mode-list" 16
+  adb shell input swipe 540 700 540 1900 600; shoot "10-meals-$mode-list-2" 2
+  adb shell input swipe 540 700 540 1900 600; shoot "10-meals-$mode-list-3" 2
+  if [ "$mode" = light ]; then
+    launch --es demo 1 --es tab meals --es meals Dinner-1
+    shoot "10-meals-recipe" 16
+    scroll_down; shoot "10-meals-recipe-2" 2
+    scroll_down; shoot "10-meals-recipe-3" 2
+    scroll_down; shoot "10-meals-recipe-4" 2
+  fi
   launch --es demo 1 --es tab settings
   shoot "04-settings-$mode" 6
   scroll_down; shoot "04-settings-$mode-2" 2

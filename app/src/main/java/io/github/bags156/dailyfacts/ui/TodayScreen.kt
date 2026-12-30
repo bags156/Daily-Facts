@@ -396,6 +396,7 @@ private fun FoodPanel(date: String, day: Day, data: AppData) {
             }
         }
 
+        PlannedMeals(date, data)
         if (day.food.isEmpty()) {
             Text("Nothing logged for this day yet.", color = c.mute, modifier = Modifier.padding(top = 14.dp))
         }

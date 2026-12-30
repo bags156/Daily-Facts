@@ -16,6 +16,7 @@ class DailyApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Repository.init(this)
+        io.github.bags156.dailyfacts.plan.MealPlans.init(this)
         Diag.init(this)
         LocalAi.init(this)
         Barcodes.init(this)

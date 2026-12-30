@@ -45,7 +45,8 @@ class MainActivity : ComponentActivity() {
 
     /**
      * Debug builds only (scripts/screenshots.sh): `--es demo 1` loads sample data with database nutrients and
-     * a stand-in for the AI (the emulator has no Gemini Nano), `--es tab health` picks a tab.
+     * a stand-in for the AI (the emulator has no Gemini Nano), `--es tab health` picks a tab, and the Meals tab
+     * gets a plan for the sample profile.
      */
     private fun applyDebugExtras() {
         val i = intent ?: return
@@ -58,10 +59,13 @@ class MainActivity : ComponentActivity() {
                     val enriched = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { DemoFoods.enrich(Demo.build(), db) }
                     Repository.enterDemo(enriched)
                     android.util.Log.i("DailyFacts", "demo data enriched")
+                    io.github.bags156.dailyfacts.plan.MealPlans.enterDemo(this@MainActivity, enriched)
                 }.onFailure { android.util.Log.e("DailyFacts", "demo enrich failed", it) }
             }
         }
         i.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name.equals(t, ignoreCase = true) }?.let { Nav.tab = it } }
+        // `--es meals list` scrolls the Meals tab to the shopping list; `--es meals Dinner-0` opens that recipe.
+        i.getStringExtra("meals")?.let { io.github.bags156.dailyfacts.plan.MealPlans.debugView = it }
         i.getStringExtra("food")?.let { text ->
             lifecycleScope.launch {
                 kotlinx.coroutines.delay(3000)
