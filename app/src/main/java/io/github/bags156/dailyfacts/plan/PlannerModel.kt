@@ -47,8 +47,13 @@ data class ShopItem(
 
     /** [g] grams as a cook would measure it: "1½ cups", "3 eggs", "6 oz". */
     fun amount(g: Double): String {
-        val u = unit
+        var u = unit
         if (u != null) {
+            // Big spoonfuls read better as the next measure up: 15 tsp is 5 tbsp, 12 tbsp is ¾ cup.
+            val word = u.one.substringBefore(" ")
+            val rest = u.one.substringAfter(" ", "").let { if (it.isEmpty()) "" else " $it" }
+            if (word == "tsp" && g / u.grams >= 3) u = Measure("tbsp$rest", "tbsp$rest", u.grams * 3)
+            if (u.one.startsWith("tbsp") && g / u.grams >= 8) u = Measure("cup$rest", "cups$rest", u.grams * 16)
             val n = g / u.grams
             val q = when {
                 n < 0.2 -> return "a little"
@@ -64,7 +69,10 @@ data class ShopItem(
 
     companion object {
         /** Units that measure an item rather than count it. */
-        val MEASURES = setOf("can", "cup", "cup dry", "cup shredded", "tbsp", "tbsp chopped", "tsp", "tsp grated", "slice", "clove", "stalk")
+        val MEASURES = setOf(
+            "can", "cup", "cup dry", "cup shredded", "cup chopped", "cup grated", "tbsp", "tbsp chopped", "tbsp grated", "tsp", "tsp grated",
+            "slice", "clove", "stalk",
+        )
 
         fun frac(q: Double): String {
             val whole = q.toInt()

@@ -177,6 +177,10 @@ class PlannerTest {
         assertEquals("1½ lb", data.items["chicken_thigh"]!!.amount(680.0))
         assertEquals("1 can", data.items["black_beans"]!!.amount(240.0))
         assertEquals("½ tsp", data.items["cumin"]!!.amount(1.0))
+        assertEquals("5 tbsp grated", data.items["ginger"]!!.amount(30.0))
+        assertEquals("½ cup chopped cilantro", data.items["cilantro"]!!.line(8.0))
+        assertEquals("1 serving", Planner.servings(0.95))
+        assertEquals("1¼ servings", Planner.servings(1.25))
     }
 
     @Test

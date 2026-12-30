@@ -388,7 +388,10 @@ class Planner(
     }
 
     companion object {
-        fun servings(p: Double): String = if (Math.abs(p - 1.0) < 0.01) "1 serving" else "${ShopItem.frac(Math.round(p * 4) / 4.0)} servings"
+        fun servings(p: Double): String {
+            val q = Math.round(p * 4) / 4.0
+            return if (q == 1.0) "1 serving" else "${ShopItem.frac(q)} servings"
+        }
 
         val SECTIONS = listOf("Produce", "Meat & seafood", "Dairy & eggs", "Frozen", "Grains & bread", "Canned & dry", "Pantry")
 

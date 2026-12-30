@@ -488,7 +488,8 @@ private fun ShopRow(l: ShopLine, bought: Boolean, yourPrice: Boolean, editing: B
 private fun PriceEditor(l: ShopLine, yourPrice: Boolean) {
     var text by rememberSaveable(l.item.key) { mutableStateOf(String.format(Locale.US, "%.2f", l.price)) }
     Column(Modifier.fillMaxWidth().padding(start = 48.dp, bottom = 10.dp)) {
-        Field(text, { text = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, "Price for one (${l.item.name.substringAfter(", ", "package")})", Modifier.fillMaxWidth(), decimal = true)
+        val label = if (l.item.name.contains(", ")) "Price for ${l.item.name.substringAfter(", ")}" else "Price each"
+        Field(text, { text = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, label, Modifier.fillMaxWidth(), decimal = true)
         SpacedRow(Modifier.padding(top = 8.dp)) {
             InkButton("Save price", onClick = { text.toDoubleOrNull()?.let { MealPlans.setPrice(l.item.key, it) } })
             if (yourPrice) InkButton("Use estimate", onClick = { MealPlans.setPrice(l.item.key, null) }, ghost = true)
@@ -513,14 +514,24 @@ fun PlannedMeals(date: String, data: AppData) {
     Column(Modifier.padding(top = 14.dp)) {
         Text("From your meal plan", fontWeight = FontWeight.Black, fontSize = 15.sp)
         todo.forEach { s ->
+            val c = LocalInk.current
             val f = remember(s) { planner.food(s) }
             val name = planner.recipe(s.recipeId)?.name ?: return@forEach
-            InkButton(
-                "${s.meal.label}: $name · ${fmt(f.kcal)} cal",
-                onClick = { MealPlans.log(planner, s)?.let { undo -> Toasts.show("Added $name to ${s.meal.label.lowercase()}", undo) } },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ghost = true,
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp).border(1.5.dp, c.ink)
+                    .clickable(onClickLabel = "Log $name", role = Role.Button) {
+                        MealPlans.log(planner, s)?.let { undo -> Toasts.show("Added $name to ${s.meal.label.lowercase()}", undo) }
+                    }
+                    .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(10.dp).background(c.meals[s.meal.ordinal]))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text("Log ${s.meal.label.lowercase()}" + if (s.leftoverOf != null) " (leftovers)" else "", fontSize = 13.sp, color = c.mute, fontWeight = FontWeight.Bold)
+                    Text(name, fontWeight = FontWeight.Bold)
+                }
+                Text("${fmt(f.kcal)} cal", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+            }
         }
     }
 }

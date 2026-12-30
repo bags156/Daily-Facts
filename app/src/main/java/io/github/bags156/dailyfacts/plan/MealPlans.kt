@@ -150,7 +150,7 @@ object MealPlans {
                 else -> p.shoppingList(cur.slots, cur.settings.people, cur.onHand).leftovers
             }
             val keep = if (sameWeek) cur!!.slots else emptyList()
-            p.plan(_state.value.settings, week, System.nanoTime(), keep, onHand)
+            p.plan(_state.value.settings, week, if (demo) 1L else System.nanoTime(), keep, onHand)
                 .copy(bought = if (sameWeek) cur!!.bought else emptySet(), logged = if (sameWeek) cur!!.logged else emptySet())
         }
     }
